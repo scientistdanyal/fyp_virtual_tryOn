@@ -1,0 +1,58 @@
+import uuid
+from datetime import datetime, timezone
+from fastapi import APIRouter, HTTPException, status, Depends
+from motor.motor_asyncio import AsyncIOMotorDatabase
+from app.database import get_db
+from app.models.user import UserCreate, UserLogin, UserOut, TokenOut
+from app.services.auth_service import hash_password, verify_password, create_token
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/signup", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
+async def signup(body: UserCreate, db: AsyncIOMotorDatabase = Depends(get_db)):
+    existing = await db["users"].find_one({"email": body.email})
+    if existing:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+
+    now = datetime.now(timezone.utc)
+    user_id = uuid.uuid4().hex
+    doc = {
+        "_id": user_id,
+        "name": body.name,
+        "email": body.email,
+        "password_hash": hash_password(body.password),
+        "avatar_url": None,
+        "measurements": None,
+        "style_tags": [],
+        "is_premium": False,
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db["users"].insert_one(doc)
+
+    token = create_token(user_id)
+    user_out = UserOut(
+        id=user_id, name=doc["name"], email=doc["email"],
+        avatar_url=None, measurements=None, style_tags=[],
+        is_premium=False, created_at=now,
+    )
+    return TokenOut(access_token=token, user=user_out)
+
+
+@router.post("/login", response_model=TokenOut)
+async def login(body: UserLogin, db: AsyncIOMotorDatabase = Depends(get_db)):
+    user = await db["users"].find_one({"email": body.email})
+    if not user or not verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+
+    token = create_token(user["_id"])
+    user_out = UserOut(
+        id=user["_id"], name=user["name"], email=user["email"],
+        avatar_url=user.get("avatar_url"),
+        measurements=user.get("measurements"),
+        style_tags=user.get("style_tags", []),
+        is_premium=user.get("is_premium", False),
+        created_at=user["created_at"],
+    )
+    return TokenOut(access_token=token, user=user_out)
