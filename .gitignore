@@ -23,8 +23,9 @@ env/
 !.env.example
 *.secret
 
-# ── Model (2 GB weights + own git repo — clone separately) ───────────────────
-fashn-vton-1.5/
+# ── Model weights (too large for GitHub — download separately) ────────────────
+fashn-vton-1.5/weights/
+fashn-vton-1.5/venv/
 *.bin
 *.safetensors
 *.onnx
