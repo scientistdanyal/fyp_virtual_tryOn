@@ -1,4 +1,4 @@
-"""FASHN VTON v1.5"""
+"""FITMIRROR ENGINE v1.5"""
 
 __version__ = "1.5.0"
 

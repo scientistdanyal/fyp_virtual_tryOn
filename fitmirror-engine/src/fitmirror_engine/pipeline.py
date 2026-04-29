@@ -8,14 +8,14 @@ from typing import List, Literal, Optional
 import cv2
 import numpy as np
 import torch
-from fashn_human_parser import CATEGORY_TO_BODY_COVERAGE, FashnHumanParser
+from fitmirror_human_parser import CATEGORY_TO_BODY_COVERAGE, FitmirrorHumanParser
 from PIL import Image
 from tqdm.auto import tqdm
 
 from .dwpose import DWposeDetector, draw_pose
 from .preprocessing import (
-    BODY_COVERAGE_TO_FASHN_LABELS,
-    FASHN_LABELS_TO_IDS,
+    BODY_COVERAGE_TO_FITMIRROR_LABELS,
+    FITMIRROR_LABELS_TO_IDS,
     AspectPreserveResize,
     ResizePad,
     create_clothing_agnostic_image,
@@ -83,6 +83,14 @@ class TryOnPipeline:
         self._setup_pose_model()
         self._setup_hp_model()
 
+        # Optionally compile TryOnModel for faster per-request inference on CUDA.
+        if self.device.type == "cuda":
+            try:
+                self.tryon_model = torch.compile(self.tryon_model, mode="reduce-overhead")
+                self.logger.info("TryOnModel compiled with torch.compile (reduce-overhead)")
+            except Exception as exc:  # torch.compile is optional — never block startup
+                self.logger.warning(f"torch.compile skipped: {exc}")
+
         # Setup transforms (derived from model input shape)
         h, w = self.tryon_model.input_shape
         max_dim = max(h, w)
@@ -135,12 +143,12 @@ class TryOnPipeline:
 
     def _setup_hp_model(self):
         """Load human parsing model."""
-        self.logger.info("Loading FashnHumanParser")
+        self.logger.info("Loading FitmirrorHumanParser")
 
         hp_device = "cuda" if self.device.type == "cuda" else "cpu"
-        self.hp_model = FashnHumanParser(device=hp_device)
+        self.hp_model = FitmirrorHumanParser(device=hp_device)
 
-        self.logger.info("FashnHumanParser loaded")
+        self.logger.info("FitmirrorHumanParser loaded")
 
     @torch.inference_mode()
     def _sample(
@@ -203,6 +211,66 @@ class TryOnPipeline:
         return [tensor_to_pil(img, unnormalize=True) for img in images]
 
     @torch.inference_mode()
+    def warmup(self) -> None:
+        """
+        Run a single dummy inference pass through every sub-model to:
+          - Force ONNX runtime sessions (DWPose) to fully initialize
+          - Warm the SegFormer (human parser) forward path
+          - Trigger PyTorch kernel compilation / SDPA cache population for TryOnModel
+          - Pre-fill CUDA memory allocators (CUDA only)
+
+        Call this once after construction so the very first real request runs
+        at full throughput with no cold-start overhead.
+        """
+        self.logger.info("Running warm-up inference pass (1 step, dummy images)…")
+        import time
+        t0 = time.perf_counter()
+
+        h, w = self.tryon_model.input_shape
+
+        # 1) Warm DWPose and human parser quickly on a tiny image to initialize
+        # runtime sessions/caches without expensive full-resolution preprocessing.
+        tiny_np = np.zeros((128, 128, 3), dtype=np.uint8)
+        self.pose_model(tiny_np[..., ::-1])  # DWPose expects BGR
+        self.hp_model.predict(tiny_np)
+
+        # 2) Warm core diffusion model.
+        # On CPU this can take a long time and block startup, so we skip it.
+        # On CUDA we run a 1-step sample to precompile kernels and cut first-request latency.
+        if self.device.type != "cuda":
+            elapsed = time.perf_counter() - t0
+            self.logger.info(
+                f"Warm-up complete in {elapsed:.1f}s (CPU mode: core diffusion warm-up skipped)."
+            )
+            return
+
+        # CUDA-only core warm-up using correctly shaped tensors.
+        def _dummy_rgb() -> torch.Tensor:
+            return torch.zeros((1, 3, h, w), dtype=self.inference_dtype, device=self.device)
+        
+        def _dummy_pose() -> torch.Tensor:
+            return torch.zeros((1, 1, h, w), dtype=self.inference_dtype, device=self.device)
+
+        _ = self._sample(
+            ca_images=_dummy_rgb(),
+            garment_images=_dummy_rgb(),
+            person_poses=_dummy_pose(),
+            garment_poses=_dummy_pose(),
+            garment_categories=torch.tensor([1], device=self.device),
+            num_timesteps=1,
+            guidance_scale=1.0,
+            skip_cfg_last_n_steps=1,
+            use_tqdm=False,
+        )
+
+        # Flush CUDA caches so allocator is warm for real requests
+        if self.device.type == "cuda":
+            torch.cuda.synchronize()
+
+        elapsed = time.perf_counter() - t0
+        self.logger.info(f"Warm-up complete in {elapsed:.1f}s — all kernels cached.")
+
+    @torch.inference_mode()
     def __call__(
         self,
         person_image: Image.Image,
@@ -215,6 +283,7 @@ class TryOnPipeline:
         skip_cfg_last_n_steps: int = 1,
         seed: int = 42,
         segmentation_free: bool = True,
+        use_tqdm: bool = True,
     ) -> PipelineOutput:
         """
         Run virtual try-on inference.
@@ -268,8 +337,8 @@ class TryOnPipeline:
 
         # Get labels to segment based on category
         body_coverage = CATEGORY_TO_BODY_COVERAGE.get(category)
-        labels_to_segment = BODY_COVERAGE_TO_FASHN_LABELS.get(body_coverage)
-        labels_to_segment_indices = [FASHN_LABELS_TO_IDS[label] for label in labels_to_segment]
+        labels_to_segment = BODY_COVERAGE_TO_FITMIRROR_LABELS.get(body_coverage)
+        labels_to_segment_indices = [FITMIRROR_LABELS_TO_IDS[label] for label in labels_to_segment]
 
         # Create clothing-agnostic and garment images
         ca_image = create_clothing_agnostic_image(
@@ -327,6 +396,7 @@ class TryOnPipeline:
             num_timesteps=num_timesteps,
             guidance_scale=guidance_scale,
             skip_cfg_last_n_steps=skip_cfg_last_n_steps,
+            use_tqdm=use_tqdm,
         )
 
         # Unpad outputs

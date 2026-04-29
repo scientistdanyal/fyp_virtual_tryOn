@@ -1,4 +1,4 @@
-"""Logging utilities for FASHN VTON with colored console output."""
+"""Logging utilities for FITMIRROR ENGINE with colored console output."""
 
 import json
 import logging

@@ -1,38 +1,39 @@
 import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status, Depends
-from motor.motor_asyncio import AsyncIOMotorDatabase
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
+from app.db_models import WardrobeItemDB
 from app.deps import get_current_user_id
 from app.models.wardrobe import WardrobeItemCreate, WardrobeItemUpdate, WardrobeItemOut, WardrobeOut
 
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
 
 
-def _item_doc_to_out(item: dict) -> WardrobeItemOut:
+def _item_doc_to_out(item: WardrobeItemDB) -> WardrobeItemOut:
     return WardrobeItemOut(
-        id=item["id"],
-        name=item["name"],
-        brand=item.get("brand"),
-        category=item.get("category"),
-        color=item.get("color"),
-        size=item.get("size"),
-        image_url=item.get("image_url"),
-        product_id=item.get("product_id"),
-        tags=item.get("tags", []),
-        added_at=item["added_at"],
+        id=item.id,
+        name=item.name,
+        brand=item.brand,
+        category=item.category,
+        color=item.color,
+        size=item.size,
+        image_url=item.image_url,
+        product_id=item.product_id,
+        tags=item.tags or [],
+        added_at=item.added_at,
     )
 
 
 @router.get("/", response_model=WardrobeOut)
 async def get_wardrobe(
     user_id: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    doc = await db["wardrobe"].find_one({"user_id": user_id})
-    if not doc:
-        return WardrobeOut(user_id=user_id, items=[], total=0)
-    items = [_item_doc_to_out(i) for i in doc.get("items", [])]
+    stmt = select(WardrobeItemDB).where(WardrobeItemDB.user_id == user_id).order_by(WardrobeItemDB.added_at.desc())
+    rows = (await db.scalars(stmt)).all()
+    items = [_item_doc_to_out(i) for i in rows]
     return WardrobeOut(user_id=user_id, items=items, total=len(items))
 
 
@@ -40,14 +41,17 @@ async def get_wardrobe(
 async def add_item(
     body: WardrobeItemCreate,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    item = {"id": uuid.uuid4().hex, "added_at": datetime.now(timezone.utc), **body.model_dump()}
-    await db["wardrobe"].update_one(
-        {"user_id": user_id},
-        {"$push": {"items": item}, "$setOnInsert": {"user_id": user_id}},
-        upsert=True,
+    item = WardrobeItemDB(
+        id=uuid.uuid4().hex,
+        user_id=user_id,
+        added_at=datetime.now(timezone.utc),
+        **body.model_dump(),
     )
+    db.add(item)
+    await db.commit()
+    await db.refresh(item)
     return _item_doc_to_out(item)
 
 
@@ -56,30 +60,28 @@ async def update_item(
     item_id: str,
     body: WardrobeItemUpdate,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    doc = await db["wardrobe"].find_one({"user_id": user_id, "items.id": item_id})
-    if not doc:
+    doc = await db.scalar(select(WardrobeItemDB).where(WardrobeItemDB.id == item_id, WardrobeItemDB.user_id == user_id))
+    if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
 
     updates = body.model_dump(exclude_none=True)
-    set_fields = {f"items.$.{k}": v for k, v in updates.items()}
-    await db["wardrobe"].update_one({"user_id": user_id, "items.id": item_id}, {"$set": set_fields})
-
-    doc = await db["wardrobe"].find_one({"user_id": user_id})
-    item = next(i for i in doc["items"] if i["id"] == item_id)
-    return _item_doc_to_out(item)
+    for key, value in updates.items():
+        setattr(doc, key, value)
+    await db.commit()
+    await db.refresh(doc)
+    return _item_doc_to_out(doc)
 
 
 @router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_item(
     item_id: str,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    result = await db["wardrobe"].update_one(
-        {"user_id": user_id},
-        {"$pull": {"items": {"id": item_id}}},
-    )
-    if result.matched_count == 0:
+    doc = await db.scalar(select(WardrobeItemDB).where(WardrobeItemDB.id == item_id, WardrobeItemDB.user_id == user_id))
+    if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    await db.delete(doc)
+    await db.commit()

@@ -1,22 +1,21 @@
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from collections.abc import AsyncGenerator
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from app.config import settings
+from app.db_models import Base
 
-_client: AsyncIOMotorClient | None = None
-
-
-def get_client() -> AsyncIOMotorClient:
-    global _client
-    if _client is None:
-        _client = AsyncIOMotorClient(settings.mongodb_url)
-    return _client
+engine = create_async_engine(settings.database_url, future=True)
+SessionLocal = async_sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, class_=AsyncSession)
 
 
-def get_db() -> AsyncIOMotorDatabase:
-    return get_client()[settings.database_name]
+async def init_db():
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
+    async with SessionLocal() as session:
+        yield session
 
 
 async def close_db():
-    global _client
-    if _client:
-        _client.close()
-        _client = None
+    await engine.dispose()

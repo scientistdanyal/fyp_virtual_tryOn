@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Download all model weights required for FASHN VTON.
+Download all model weights required for FITMIRROR ENGINE.
 
 Usage:
     python scripts/download_weights.py --weights-dir ./weights
@@ -8,7 +8,7 @@ Usage:
 This will download:
     - TryOnModel weights (model.safetensors) from HuggingFace
     - DWPose ONNX models (yolox_l.onnx, dw-ll_ucoco_384.onnx)
-    - FashnHumanParser weights (auto-cached by HuggingFace)
+    - FitmirrorHumanParser weights (auto-cached by HuggingFace)
 """
 
 import argparse
@@ -21,7 +21,7 @@ def download_tryon_model(weights_dir: str) -> str:
     """Download TryOnModel weights from HuggingFace."""
     print("Downloading TryOnModel weights...")
     path = hf_hub_download(
-        repo_id="fashn-ai/fashn-vton-1.5",
+        repo_id="fitmirror-ai/fitmirror-engine",
         filename="model.safetensors",
         local_dir=weights_dir,
     )
@@ -34,7 +34,7 @@ def download_dwpose_models(weights_dir: str) -> str:
     dwpose_dir = os.path.join(weights_dir, "dwpose")
     os.makedirs(dwpose_dir, exist_ok=True)
 
-    repo_id = "fashn-ai/DWPose"
+    repo_id = "fitmirror-ai/DWPose"
     filenames = ["yolox_l.onnx", "dw-ll_ucoco_384.onnx"]
 
     for filename in filenames:
@@ -50,25 +50,25 @@ def download_dwpose_models(weights_dir: str) -> str:
 
 
 def download_human_parser() -> None:
-    """Initialize FashnHumanParser to trigger weight download."""
-    print("Downloading FashnHumanParser weights...")
-    from fashn_human_parser import FashnHumanParser
+    """Initialize FitmirrorHumanParser to trigger weight download."""
+    print("Downloading FitmirrorHumanParser weights...")
+    from fitmirror_human_parser import FitmirrorHumanParser
 
     # This will auto-download weights to HuggingFace cache if not present
-    _ = FashnHumanParser(device="cpu")
+    _ = FitmirrorHumanParser(device="cpu")
     print("  Cached in HuggingFace hub cache")
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Download all model weights for FASHN VTON",
+        description="Download all model weights for FITMIRROR ENGINE",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Example:
     python scripts/download_weights.py --weights-dir ./weights
 
 After downloading, use the pipeline:
-    from fashn_vton import TryOnPipeline
+    from fitmirror_engine import TryOnPipeline
     pipeline = TryOnPipeline(weights_dir="./weights")
         """,
     )
@@ -103,7 +103,7 @@ Weights directory structure:
         └── dw-ll_ucoco_384.onnx
 
 Usage:
-    from fashn_vton import TryOnPipeline
+    from fitmirror_engine import TryOnPipeline
     pipeline = TryOnPipeline(weights_dir="{weights_dir}")
 """)
 

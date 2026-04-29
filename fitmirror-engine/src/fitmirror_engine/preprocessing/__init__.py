@@ -1,8 +1,8 @@
 """Preprocessing utilities."""
 
 from .agnostic import (
-                       BODY_COVERAGE_TO_FASHN_LABELS,
-                       FASHN_LABELS_TO_IDS,
+                       BODY_COVERAGE_TO_FITMIRROR_LABELS,
+                       FITMIRROR_LABELS_TO_IDS,
                        create_clothing_agnostic_image,
                        create_garment_image,
 )
@@ -13,8 +13,8 @@ __all__ = [
     "create_clothing_agnostic_image",
     "create_garment_image",
     # Constants
-    "FASHN_LABELS_TO_IDS",
-    "BODY_COVERAGE_TO_FASHN_LABELS",
+    "FITMIRROR_LABELS_TO_IDS",
+    "BODY_COVERAGE_TO_FITMIRROR_LABELS",
     # Transforms
     "AspectPreserveResize",
     "ResizePad",

@@ -1,5 +1,5 @@
-// Empty string → Vite proxy handles routing in dev; set VITE_API_URL for production
-const BASE = import.meta.env.VITE_API_URL || ""
+// In dev, route API calls through /api proxy to avoid clashing with SPA routes.
+const BASE = import.meta.env.VITE_API_URL || "/api"
 
 function getToken() {
   return localStorage.getItem("fm_token")

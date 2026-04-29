@@ -4,7 +4,7 @@ import { AvatarIllus, GarmentTile } from '../components/Illustrations'
 import { IconHeart, IconSparkle, IconCart, IconClose } from '../components/Icons'
 import { wardrobeApi } from '../api/wardrobe'
 
-const CATEGORIES = ["tops", "bottoms", "one-pieces", "shoes", "accessories"]
+const CATEGORIES = ["tops", "bottoms", "one-pieces", "accessories"]
 
 function AddItemModal({ onClose, onSave }) {
   const [form, setForm] = useState({ name: "", brand: "", category: "tops", color: "", size: "", tags: "" })
@@ -154,7 +154,7 @@ export const Wardrobe = ({ go }) => {
             {items.map(item => (
               <div key={item.id} className="card" style={{ position: "relative" }}>
                 <div style={{ aspectRatio: "3/4" }}>
-                  <GarmentTile kind={item.category === "tops" ? "top" : item.category === "bottoms" ? "pants" : item.category === "shoes" ? "shoe" : "dress"} tone="a"/>
+                  <GarmentTile kind={item.category === "tops" ? "top" : item.category === "bottoms" ? "pants" : "dress"} tone="a"/>
                 </div>
                 <button
                   onClick={() => removeItem(item.id)}

@@ -7,12 +7,12 @@ from pathlib import Path
 
 from PIL import Image
 
-from fashn_vton import TryOnPipeline
+from fitmirror_engine import TryOnPipeline
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="FASHN VTON v1.5",
+        description="FITMIRROR ENGINE v1.5",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Example:

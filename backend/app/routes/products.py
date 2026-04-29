@@ -1,27 +1,29 @@
 import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status, Depends, Query
-from motor.motor_asyncio import AsyncIOMotorDatabase
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
+from app.db_models import ProductDB
 from app.deps import get_current_user_id
 from app.models.product import ProductCreate, ProductUpdate, ProductOut
 
 router = APIRouter(prefix="/products", tags=["products"])
 
 
-def _doc_to_out(doc: dict) -> ProductOut:
+def _doc_to_out(doc: ProductDB) -> ProductOut:
     return ProductOut(
-        id=doc["_id"],
-        name=doc["name"],
-        brand=doc["brand"],
-        category=doc["category"],
-        price=doc["price"],
-        description=doc.get("description"),
-        images=doc.get("images", []),
-        sizes=doc.get("sizes", []),
-        colors=doc.get("colors", []),
-        tags=doc.get("tags", []),
-        created_at=doc["created_at"],
+        id=doc.id,
+        name=doc.name,
+        brand=doc.brand,
+        category=doc.category,
+        price=doc.price,
+        description=doc.description,
+        images=doc.images or [],
+        sizes=doc.sizes or [],
+        colors=doc.colors or [],
+        tags=doc.tags or [],
+        created_at=doc.created_at,
     )
 
 
@@ -29,11 +31,13 @@ def _doc_to_out(doc: dict) -> ProductOut:
 async def create_product(
     body: ProductCreate,
     _: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     now = datetime.now(timezone.utc)
-    doc = {"_id": uuid.uuid4().hex, "created_at": now, **body.model_dump()}
-    await db["products"].insert_one(doc)
+    doc = ProductDB(id=uuid.uuid4().hex, created_at=now, **body.model_dump())
+    db.add(doc)
+    await db.commit()
+    await db.refresh(doc)
     return _doc_to_out(doc)
 
 
@@ -43,20 +47,21 @@ async def list_products(
     brand: str | None = Query(None),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    filt: dict = {}
+    stmt = select(ProductDB)
     if category:
-        filt["category"] = category
+        stmt = stmt.where(ProductDB.category == category)
     if brand:
-        filt["brand"] = {"$regex": brand, "$options": "i"}
-    cursor = db["products"].find(filt).skip(offset).limit(limit).sort("created_at", -1)
-    return [_doc_to_out(d) async for d in cursor]
+        stmt = stmt.where(func.lower(ProductDB.brand).like(f"%{brand.lower()}%"))
+    stmt = stmt.order_by(ProductDB.created_at.desc()).offset(offset).limit(limit)
+    docs = (await db.scalars(stmt)).all()
+    return [_doc_to_out(d) for d in docs]
 
 
 @router.get("/{product_id}", response_model=ProductOut)
-async def get_product(product_id: str, db: AsyncIOMotorDatabase = Depends(get_db)):
-    doc = await db["products"].find_one({"_id": product_id})
+async def get_product(product_id: str, db: AsyncSession = Depends(get_db)):
+    doc = await db.get(ProductDB, product_id)
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     return _doc_to_out(doc)
@@ -67,15 +72,17 @@ async def update_product(
     product_id: str,
     body: ProductUpdate,
     _: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    doc = await db["products"].find_one({"_id": product_id})
+    doc = await db.get(ProductDB, product_id)
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     updates = body.model_dump(exclude_none=True)
     if updates:
-        await db["products"].update_one({"_id": product_id}, {"$set": updates})
-    doc = await db["products"].find_one({"_id": product_id})
+        for key, value in updates.items():
+            setattr(doc, key, value)
+        await db.commit()
+        await db.refresh(doc)
     return _doc_to_out(doc)
 
 
@@ -83,8 +90,10 @@ async def update_product(
 async def delete_product(
     product_id: str,
     _: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    result = await db["products"].delete_one({"_id": product_id})
-    if result.deleted_count == 0:
+    doc = await db.get(ProductDB, product_id)
+    if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+    await db.delete(doc)
+    await db.commit()

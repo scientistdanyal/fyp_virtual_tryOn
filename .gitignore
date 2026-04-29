@@ -24,8 +24,8 @@ env/
 *.secret
 
 # ── Model weights (too large for GitHub — download separately) ────────────────
-fashn-vton-1.5/weights/
-fashn-vton-1.5/venv/
+fitmirror-engine/weights/
+fitmirror-engine/venv/
 *.bin
 *.safetensors
 *.onnx

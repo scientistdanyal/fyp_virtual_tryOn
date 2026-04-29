@@ -16,10 +16,10 @@ from PIL import Image
 # Add src to path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from fashn_human_parser import CATEGORY_TO_BODY_COVERAGE, FashnHumanParser
+from fitmirror_human_parser import CATEGORY_TO_BODY_COVERAGE, FitmirrorHumanParser
 
-from fashn_vton.preprocessing import BODY_COVERAGE_TO_FASHN_LABELS, FASHN_LABELS_TO_IDS
-from fashn_vton.preprocessing.masks import (
+from fitmirror_engine.preprocessing import BODY_COVERAGE_TO_FITMIRROR_LABELS, FITMIRROR_LABELS_TO_IDS
+from fitmirror_engine.preprocessing.masks import (
     asymmetric_dilate_mask,
     create_bounded_mask,
     create_contour_following_mask,
@@ -99,7 +99,7 @@ def create_clothing_agnostic_image_debug(
     """
     Create clothing-agnostic image with debug visualization of all intermediate masks.
     """
-    from fashn_vton.preprocessing.agnostic import IDENTITY_FASHN_LABELS, _create_hybrid_contour_bounded_mask
+    from fitmirror_engine.preprocessing.agnostic import IDENTITY_FITMIRROR_LABELS, _create_hybrid_contour_bounded_mask
 
     print("\n=== Creating Clothing-Agnostic Image (with debug) ===")
 
@@ -108,7 +108,7 @@ def create_clothing_agnostic_image_debug(
     print(f"Height scale factor: {height_scale:.3f} (height: {seg_pred.shape[0]})")
 
     # Add body parts to mask based on body coverage
-    labels_ids_dict = FASHN_LABELS_TO_IDS.copy()
+    labels_ids_dict = FITMIRROR_LABELS_TO_IDS.copy()
     original_labels = labels_to_segment_indices.copy()
 
     if mask_limbs:
@@ -156,8 +156,8 @@ def create_clothing_agnostic_image_debug(
     save_mask(ca_mask_dilated, output_dir, "06_ca_mask_dilated")
 
     # Create exclusion mask (regions to preserve)
-    identity_ids = [labels_ids_dict[label] for label in IDENTITY_FASHN_LABELS]
-    print(f"Identity labels: {IDENTITY_FASHN_LABELS}")
+    identity_ids = [labels_ids_dict[label] for label in IDENTITY_FITMIRROR_LABELS]
+    print(f"Identity labels: {IDENTITY_FITMIRROR_LABELS}")
     print(f"Identity IDs: {identity_ids}")
 
     # Conditional identity based on coverage
@@ -289,8 +289,8 @@ Example:
     save_image(garment_np, output_dir, "00_garment_original")
 
     # Load human parser
-    print("\nLoading FashnHumanParser...")
-    hp_model = FashnHumanParser(device="cpu")
+    print("\nLoading FitmirrorHumanParser...")
+    hp_model = FitmirrorHumanParser(device="cpu")
 
     # Run segmentation
     print("Running human parsing on person image...")
@@ -305,8 +305,8 @@ Example:
     # Get labels for specified category
     category = args.category
     body_coverage = CATEGORY_TO_BODY_COVERAGE.get(category)
-    labels_to_segment = BODY_COVERAGE_TO_FASHN_LABELS.get(body_coverage)
-    labels_to_segment_indices = [FASHN_LABELS_TO_IDS[label] for label in labels_to_segment]
+    labels_to_segment = BODY_COVERAGE_TO_FITMIRROR_LABELS.get(body_coverage)
+    labels_to_segment_indices = [FITMIRROR_LABELS_TO_IDS[label] for label in labels_to_segment]
 
     print(f"\nCategory: {category}")
     print(f"Body coverage: {body_coverage}")

@@ -4,12 +4,13 @@ import { AvatarIllus, GarmentTile } from '../components/Illustrations'
 import {
   IconShirt, IconPlus, IconCamera, IconSparkle, IconClose,
   IconCheck, IconCompare, IconHanger, IconCart,
-  IconPants, IconShoe, IconDress, IconUpload
+  IconPants, IconDress, IconUpload
 } from '../components/Icons'
 import { tryonApi } from '../api/tryon'
+import { wardrobeApi } from '../api/wardrobe'
 import { getPersonPhotos, dataUrlToFile } from '../utils/personGallery'
 
-const CAT_TO_API = { Top: "tops", Bottom: "bottoms", Shoes: "tops", Dress: "one-pieces" }
+const CAT_TO_API = { Top: "tops", Bottom: "bottoms", Dress: "one-pieces" }
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
 
 const StepCard = ({ n, title, children }) => (
@@ -36,7 +37,7 @@ const StepCard = ({ n, title, children }) => (
 
 export const TryOn = ({ go, seedProduct }) => {
   const [cat, setCat]     = useState("Top")
-  const [outfit, setOutfit] = useState({ Top: null, Bottom: null, Shoes: null, Dress: null })
+  const [outfit, setOutfit] = useState({ Top: null, Bottom: null, Dress: null })
   const [photoFile, setPhotoFile]   = useState(null)
   const [photoPreview, setPhotoPreview] = useState(null)
   const [stage, setStage]   = useState("idle") // idle | scanning | ready | error
@@ -52,7 +53,6 @@ export const TryOn = ({ go, seedProduct }) => {
     if (seedProduct) {
       const slot = seedProduct.cat === "Tops" ? "Top"
         : seedProduct.cat === "Bottoms" ? "Bottom"
-        : seedProduct.cat === "Shoes" ? "Shoes"
         : "Dress"
       setOutfit(o => ({ ...o, [slot]: seedProduct }))
       setCat(slot)
@@ -72,7 +72,6 @@ export const TryOn = ({ go, seedProduct }) => {
     : (outfit.Top && outfit.Bottom) ? "top_and_pants"
     : outfit.Top ? "shirt"
     : outfit.Bottom ? "pants"
-    : outfit.Shoes ? "shoes"
     : null
 
   const canRun = photoFile && Object.values(outfit).some(Boolean)
@@ -119,10 +118,29 @@ export const TryOn = ({ go, seedProduct }) => {
     }
   }
 
+  const saveLook = async () => {
+    const activeSlot = Object.keys(outfit).find(k => outfit[k])
+    const activeProduct = activeSlot ? outfit[activeSlot] : null
+    if (!activeProduct) return
+    try {
+      await wardrobeApi.add({
+        name: activeProduct.name || "Saved look",
+        brand: activeProduct.brand,
+        category: CAT_TO_API[activeSlot],
+        size: activeProduct.size || "M",
+        image_url: resultUrls[0] || activeProduct.image,
+        product_id: activeProduct.id,
+        tags: ["saved-look", "tryon"],
+      })
+      go("wardrobe")
+    } catch (e) {
+      setErrorMsg("Could not save to wardrobe. Please try again.")
+    }
+  }
+
   const cats = [
     { k: "Top",    icon: <IconShirt size={22}/>, filter: "Tops" },
     { k: "Bottom", icon: <IconPants size={22}/>, filter: "Bottoms" },
-    { k: "Shoes",  icon: <IconShoe size={22}/>,  filter: "Shoes" },
     { k: "Dress",  icon: <IconDress size={22}/>, filter: "Dresses" },
   ]
 
@@ -137,7 +155,7 @@ export const TryOn = ({ go, seedProduct }) => {
           <button className="btn btn-ghost" onClick={() => go("results", { resultUrls, category: CAT_TO_API[Object.keys(outfit).find(k => outfit[k]) || "Top"], product: garmentProduct, garment: activeGarment })} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
             <IconCompare size={14}/> Compare
           </button>
-          <button className="btn btn-primary" onClick={() => go("wardrobe")} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
+          <button className="btn btn-primary" onClick={saveLook} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
             <IconHanger size={14}/> Save look
           </button>
         </div>

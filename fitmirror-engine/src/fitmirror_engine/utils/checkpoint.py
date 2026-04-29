@@ -13,7 +13,7 @@ def load_checkpoint(checkpoint_path: str, device: str = "cpu") -> dict:
     Supports:
     - Local .pt, .pth files (PyTorch format)
     - Local .safetensors files
-    - HuggingFace repo IDs (e.g., "fashn-ai/fashn-vton-1.5")
+    - HuggingFace repo IDs (e.g., "fitmirror-ai/fitmirror-engine")
 
     Args:
         checkpoint_path: Local file path or HuggingFace repo ID

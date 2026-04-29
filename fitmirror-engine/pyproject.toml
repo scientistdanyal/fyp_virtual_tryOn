@@ -3,12 +3,12 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "fashn-vton"
+name = "fitmirror-engine"
 version = "1.5.0"
-description = "FASHN VTON v1.5"
+description = "FITMIRROR ENGINE v1.5"
 license = {text = "Apache-2.0"}
 authors = [
-    {name = "FASHN AI", email = "dan@fashn.ai"}
+    {name = "FITMIRROR AI", email = "dan@fitmirror.ai"}
 ]
 keywords = ["virtual try-on", "diffusion models", "fashion", "AI", "deep learning"]
 classifiers = [
@@ -48,10 +48,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/fashn-AI/fashn-vton-1.5"
-Documentation = "https://github.com/fashn-AI/fashn-vton-1.5#readme"
-Repository = "https://github.com/fashn-AI/fashn-vton-1.5"
-Issues = "https://github.com/fashn-AI/fashn-vton-1.5/issues"
+Homepage = "https://github.com/fitmirror-AI/fitmirror-engine"
+Documentation = "https://github.com/fitmirror-AI/fitmirror-engine#readme"
+Repository = "https://github.com/fitmirror-AI/fitmirror-engine"
+Issues = "https://github.com/fitmirror-AI/fitmirror-engine/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

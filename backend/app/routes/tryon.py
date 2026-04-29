@@ -4,14 +4,23 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status, Depends, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from typing import Literal, Optional
-from motor.motor_asyncio import AsyncIOMotorDatabase
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
+from app.db_models import TryOnDB
 from app.deps import get_current_user_id
 from app.models.tryon import TryOnOut
 from app.services import tryon_service
 from app.config import settings
 
 router = APIRouter(prefix="/tryon", tags=["tryon"])
+
+
+def _safe_int(value, default: int) -> int:
+    try:
+        return int(value)
+    except Exception:
+        return default
 
 
 @router.post("/", response_model=TryOnOut, status_code=status.HTTP_201_CREATED)
@@ -21,12 +30,12 @@ async def run_tryon(
     category: Literal["tops", "bottoms", "one-pieces"] = Form(...),
     garment_photo_type: Literal["model", "flat-lay"] = Form("flat-lay"),
     num_samples: int = Form(1),
-    num_timesteps: int = Form(30),
+    num_timesteps: int = Form(_safe_int(getattr(settings, "tryon_default_timesteps", 12), 12)),
     guidance_scale: float = Form(1.5),
     seed: int = Form(42),
     product_id: Optional[str] = Form(None),
     user_id: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     person_bytes = await person_image.read()
     garment_bytes = await garment_image.read()
@@ -44,6 +53,16 @@ async def run_tryon(
     person_pil.save(person_path)
     garment_pil.save(garment_path)
 
+    # CPU-safe inference profile to avoid extremely long request times.
+    runtime_device = tryon_service.get_runtime_device()
+    if runtime_device == "cpu":
+        cpu_default = _safe_int(getattr(settings, "tryon_cpu_default_timesteps", 8), 8)
+        cpu_max = _safe_int(getattr(settings, "tryon_cpu_max_timesteps", 12), 12)
+        if num_timesteps <= 0:
+            num_timesteps = cpu_default
+        num_timesteps = min(num_timesteps, cpu_max)
+        num_samples = 1
+
     try:
         result_paths = tryon_service.run_tryon(
             person_image=person_pil,
@@ -59,20 +78,21 @@ async def run_tryon(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
     now = datetime.now(timezone.utc)
-    record = {
-        "_id": uuid.uuid4().hex,
-        "user_id": user_id,
-        "person_image_url": person_path,
-        "garment_image_url": garment_path,
-        "result_urls": result_paths,
-        "category": category,
-        "product_id": product_id,
-        "created_at": now,
-    }
-    await db["tryons"].insert_one(record)
+    record = TryOnDB(
+        id=uuid.uuid4().hex,
+        user_id=user_id,
+        person_image_url=person_path,
+        garment_image_url=garment_path,
+        result_urls=result_paths,
+        category=category,
+        product_id=product_id,
+        created_at=now,
+    )
+    db.add(record)
+    await db.commit()
 
     return TryOnOut(
-        id=record["_id"],
+        id=record.id,
         user_id=user_id,
         person_image_url=person_path,
         garment_image_url=garment_path,
@@ -86,22 +106,23 @@ async def run_tryon(
 @router.get("/history", response_model=list[TryOnOut])
 async def get_history(
     user_id: str = Depends(get_current_user_id),
-    db: AsyncIOMotorDatabase = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    cursor = db["tryons"].find({"user_id": user_id}).sort("created_at", -1)
-    results = []
-    async for doc in cursor:
-        results.append(TryOnOut(
-            id=doc["_id"],
-            user_id=doc["user_id"],
-            person_image_url=doc["person_image_url"],
-            garment_image_url=doc["garment_image_url"],
-            result_urls=doc["result_urls"],
-            category=doc["category"],
-            product_id=doc.get("product_id"),
-            created_at=doc["created_at"],
-        ))
-    return results
+    stmt = select(TryOnDB).where(TryOnDB.user_id == user_id).order_by(TryOnDB.created_at.desc())
+    docs = (await db.scalars(stmt)).all()
+    return [
+        TryOnOut(
+            id=doc.id,
+            user_id=doc.user_id,
+            person_image_url=doc.person_image_url,
+            garment_image_url=doc.garment_image_url,
+            result_urls=doc.result_urls or [],
+            category=doc.category,
+            product_id=doc.product_id,
+            created_at=doc.created_at,
+        )
+        for doc in docs
+    ]
 
 
 @router.get("/image/{filename}")

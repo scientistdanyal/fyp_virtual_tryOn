@@ -17,8 +17,8 @@ class TestDrawPoseShapes:
 
     def test_draw_pose_grayscale_returns_2d_array(self):
         """draw_pose with grayscale=True should return shape (H, W), not (H, W, 1)."""
-        from fashn_vton.dwpose import draw_pose
-        from fashn_vton.utils import get_dummy_dw_keypoints
+        from fitmirror_engine.dwpose import draw_pose
+        from fitmirror_engine.utils import get_dummy_dw_keypoints
 
         H, W = 512, 384
         dummy_pose = get_dummy_dw_keypoints()
@@ -32,8 +32,8 @@ class TestDrawPoseShapes:
 
     def test_draw_pose_rgb_returns_3d_array(self):
         """draw_pose with grayscale=False should return shape (H, W, 3)."""
-        from fashn_vton.dwpose import draw_pose
-        from fashn_vton.utils import get_dummy_dw_keypoints
+        from fitmirror_engine.dwpose import draw_pose
+        from fitmirror_engine.utils import get_dummy_dw_keypoints
 
         H, W = 512, 384
         dummy_pose = get_dummy_dw_keypoints()
@@ -51,7 +51,7 @@ class TestNumpyToTorchShapes:
 
     def test_numpy_to_torch_3d_rgb_image(self):
         """numpy_to_torch should convert (H, W, C) to (C, H, W)."""
-        from fashn_vton.utils import numpy_to_torch
+        from fitmirror_engine.utils import numpy_to_torch
 
         H, W, C = 512, 384, 3
         img = np.zeros((H, W, C), dtype=np.uint8)
@@ -66,7 +66,7 @@ class TestNumpyToTorchShapes:
         The pipeline's numpy_to_torch checks ndim == 3 before permuting,
         so 2D grayscale images pass through unchanged.
         """
-        from fashn_vton.utils import numpy_to_torch
+        from fitmirror_engine.utils import numpy_to_torch
 
         H, W = 512, 384
         img = np.zeros((H, W), dtype=np.uint8)  # 2D grayscale
@@ -147,7 +147,7 @@ class TestExpectedModelTensorShapes:
         The fixed numpy_to_torch handles 2D input correctly, so prepare_tensor
         doesn't need special grayscale handling anymore.
         """
-        from fashn_vton.utils import normalize_uint8_to_neg1_1, numpy_to_torch
+        from fitmirror_engine.utils import normalize_uint8_to_neg1_1, numpy_to_torch
 
         H, W = 768, 576
         num_samples = 2

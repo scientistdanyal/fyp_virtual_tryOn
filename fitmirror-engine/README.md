@@ -1,22 +1,22 @@
-# FASHN VTON v1.5: Efficient Maskless Virtual Try-On in Pixel Space
+# FITMIRROR ENGINE v1.5: Efficient Maskless Virtual Try-On in Pixel Space
 
 <div align="center">
-  <a href="https://fashn.ai/research/vton-1-5"><img src='https://img.shields.io/badge/Project-Page-1A1A1A?style=flat' alt='Project Page'></a>&ensp;
-  <a href='https://huggingface.co/fashn-ai/fashn-vton-1.5'><img src='https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?style=flat&logo=HuggingFace&logoColor=FFD21E' alt='Hugging Face Model'></a>&ensp;
-  <a href="https://huggingface.co/spaces/fashn-ai/fashn-vton-1.5"><img src='https://img.shields.io/badge/Hugging%20Face-Spaces-FFD21E?style=flat&logo=HuggingFace&logoColor=FFD21E' alt='Hugging Face Spaces'></a>&ensp;
+  <a href="https://fitmirror.ai/research/fitmirror-engine-1-5"><img src='https://img.shields.io/badge/Project-Page-1A1A1A?style=flat' alt='Project Page'></a>&ensp;
+  <a href='https://huggingface.co/fitmirror-ai/fitmirror-engine'><img src='https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?style=flat&logo=HuggingFace&logoColor=FFD21E' alt='Hugging Face Model'></a>&ensp;
+  <a href="https://huggingface.co/spaces/fitmirror-ai/fitmirror-engine"><img src='https://img.shields.io/badge/Hugging%20Face-Spaces-FFD21E?style=flat&logo=HuggingFace&logoColor=FFD21E' alt='Hugging Face Spaces'></a>&ensp;
   <a href=""><img src='https://img.shields.io/badge/arXiv-Coming%20Soon-b31b1b?style=flat&logo=arXiv&logoColor=b31b1b' alt='arXiv'></a>&ensp;
   <a href="LICENSE"><img src='https://img.shields.io/badge/License-Apache--2.0-gray?style=flat' alt='License'></a>
 </div>
 
-by [FASHN AI](https://fashn.ai)
+by [FITMIRROR AI](https://fitmirror.ai)
 
 Virtual try-on model that generates photorealistic images directly in pixel space without requiring segmentation masks.
 
 <p align="center">
-  <img src="https://static.fashn.ai/repositories/fashn-vton-v15/results/hero_collage.webp" alt="FASHN VTON v1.5 examples" width="900">
+  <img src="https://static.fitmirror.ai/repositories/fitmirror-engine-v15/results/hero_collage.webp" alt="FITMIRROR ENGINE v1.5 examples" width="900">
 </p>
 
-This repo contains minimal inference code to run virtual try-on with the FASHN VTON v1.5 model weights. Given a person image and a garment image, the model generates a photorealistic image of the person wearing the garment. Supports both model photos and flat-lay product shots as garment inputs.
+This repo contains minimal inference code to run virtual try-on with the FITMIRROR ENGINE v1.5 model weights. Given a person image and a garment image, the model generates a photorealistic image of the person wearing the garment. Supports both model photos and flat-lay product shots as garment inputs.
 
 ---
 
@@ -25,8 +25,8 @@ This repo contains minimal inference code to run virtual try-on with the FASHN V
 We recommend using a virtual environment:
 
 ```bash
-git clone https://github.com/fashn-AI/fashn-vton-1.5.git
-cd fashn-vton-1.5
+git clone https://github.com/fitmirror-AI/fitmirror-engine.git
+cd fitmirror-engine
 python -m venv .venv && source .venv/bin/activate
 pip install -e .
 ```
@@ -48,7 +48,7 @@ python scripts/download_weights.py --weights-dir ./weights
 ```
 
 This downloads:
-- `model.safetensors` — TryOnModel weights from [HuggingFace](https://huggingface.co/fashn-ai/fashn-vton-1.5)
+- `model.safetensors` — TryOnModel weights from [HuggingFace](https://huggingface.co/fitmirror-ai/fitmirror-engine)
 - `dwpose/` — DWPose ONNX models for pose detection
 
 **Note:** The human parser weights (~244 MB) are automatically downloaded on first use to the HuggingFace cache folder. Set `HF_HOME` to customize the location.
@@ -58,7 +58,7 @@ This downloads:
 ## Usage
 
 ```python
-from fashn_vton import TryOnPipeline
+from fitmirror_engine import TryOnPipeline
 from PIL import Image
 
 # Initialize pipeline (automatically uses GPU if available)
@@ -107,17 +107,17 @@ See [`examples/basic_inference.py`](examples/basic_inference.py) for additional 
 
 ## API
 
-FASHN provides a suite of [fashion AI APIs](https://fashn.ai/products/api) including virtual try-on, model generation, image-to-video, and more. See the [docs](https://docs.fashn.ai/) to get started.
+FITMIRROR provides a suite of [fashion AI APIs](https://fitmirror.ai/products/api) including virtual try-on, model generation, image-to-video, and more. See the [docs](https://docs.fitmirror.ai/) to get started.
 
 ---
 
 ## Citation
 
-If you use FASHN VTON v1.5 in your research, please cite:
+If you use FITMIRROR ENGINE v1.5 in your research, please cite:
 
 ```bibtex
-@article{bochman2026fashnvton,
-  title={FASHN VTON v1.5: Efficient Maskless Virtual Try-On in Pixel Space},
+@article{bochman2026fitmirrorengine,
+  title={FITMIRROR ENGINE v1.5: Efficient Maskless Virtual Try-On in Pixel Space},
   author={Bochman, Dan and Bochman, Aya},
   journal={arXiv preprint},
   year={2026},
@@ -134,5 +134,5 @@ Apache-2.0. See [LICENSE](LICENSE) for details.
 **Third-party components:**
 - [DWPose](https://github.com/IDEA-Research/DWPose) (Apache-2.0)
 - [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) (Apache-2.0)
-- [fashn-human-parser](https://github.com/fashn-AI/fashn-human-parser) ([License](https://github.com/fashn-AI/fashn-human-parser?tab=readme-ov-file#license))
+- [fitmirror-human-parser](https://github.com/fitmirror-AI/fitmirror-human-parser) ([License](https://github.com/fitmirror-AI/fitmirror-human-parser?tab=readme-ov-file#license))
 

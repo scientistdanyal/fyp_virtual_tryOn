@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { AvatarIllus } from '../components/Illustrations'
 import { IconArrowLeft, IconHanger } from '../components/Icons'
 import { tryonApi } from '../api/tryon'
+import { wardrobeApi } from '../api/wardrobe'
 
 const IMAGE_BASE = import.meta.env.VITE_API_URL || ""
 
@@ -46,6 +47,22 @@ export const Results = ({ go, result }) => {
     ? `${IMAGE_BASE}/tryon/image/${current.url.split("/").pop()}`
     : null
 
+  const saveToWardrobe = async () => {
+    if (!result?.product) return go("wardrobe")
+    try {
+      await wardrobeApi.add({
+        name: result.product.name || current?.name || "Saved try-on",
+        brand: result.product.brand,
+        category: result.category || "tops",
+        size: result.product.size || "M",
+        image_url: current?.url || result.product.image,
+        product_id: result.product.id,
+        tags: ["saved-look", "results"],
+      })
+    } catch (_) {}
+    go("wardrobe")
+  }
+
   return (
     <div className="page screen-enter">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 22 }}>
@@ -55,7 +72,7 @@ export const Results = ({ go, result }) => {
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           <button className="btn btn-ghost" onClick={() => go("tryon")}><IconArrowLeft size={14}/> Back to try-on</button>
-          <button className="btn btn-primary" onClick={() => go("wardrobe")}><IconHanger size={14}/> Save to wardrobe</button>
+          <button className="btn btn-primary" onClick={saveToWardrobe}><IconHanger size={14}/> Save to wardrobe</button>
         </div>
       </div>
 

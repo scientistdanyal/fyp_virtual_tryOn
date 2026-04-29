@@ -4,15 +4,15 @@ import logging
 from typing import List, Optional
 
 import numpy as np
-from fashn_human_parser import BODY_COVERAGE_TO_LABELS, IDENTITY_LABELS, LABELS_TO_IDS
+from fitmirror_human_parser import BODY_COVERAGE_TO_LABELS, IDENTITY_LABELS, LABELS_TO_IDS
 
 from ..utils import setup_logger
 from .masks import asymmetric_dilate_mask, create_bounded_mask, create_contour_following_mask, dilate_mask
 
-# Re-export constants from fashn_human_parser for convenience
-FASHN_LABELS_TO_IDS = LABELS_TO_IDS
-BODY_COVERAGE_TO_FASHN_LABELS = BODY_COVERAGE_TO_LABELS
-IDENTITY_FASHN_LABELS = tuple(IDENTITY_LABELS)
+# Re-export constants from fitmirror_human_parser for convenience
+FITMIRROR_LABELS_TO_IDS = LABELS_TO_IDS
+BODY_COVERAGE_TO_FITMIRROR_LABELS = BODY_COVERAGE_TO_LABELS
+IDENTITY_FITMIRROR_LABELS = tuple(IDENTITY_LABELS)
 
 
 def _default(val, default_val):
@@ -153,7 +153,7 @@ def create_clothing_agnostic_image(
     logger.debug(f"Height scale factor: {height_scale:.3f} (height: {seg_pred.shape[0]})")
 
     # Add body parts to mask based on body coverage
-    labels_ids_dict = FASHN_LABELS_TO_IDS.copy()
+    labels_ids_dict = FITMIRROR_LABELS_TO_IDS.copy()
     if mask_limbs:
         if body_coverage in ("full", "upper"):
             labels_to_segment_indices += [labels_ids_dict["arms"], labels_ids_dict["torso"]]
@@ -187,7 +187,7 @@ def create_clothing_agnostic_image(
     ca_mask = asymmetric_dilate_mask(ca_mask, right=scaled_right, left=scaled_left, up=scaled_up, down=scaled_down)
 
     # Create exclusion mask (regions to preserve)
-    identity_ids = [labels_ids_dict[label] for label in IDENTITY_FASHN_LABELS]
+    identity_ids = [labels_ids_dict[label] for label in IDENTITY_FITMIRROR_LABELS]
 
     # Conditional identity based on coverage
     if body_coverage == "upper":

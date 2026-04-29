@@ -1,5 +1,5 @@
 """
-Utility functions for FASHN VTON.
+Utility functions for FITMIRROR ENGINE.
 
 This package provides common utilities:
 - Common Python helpers (exists, default, cast_tuple, compact)
