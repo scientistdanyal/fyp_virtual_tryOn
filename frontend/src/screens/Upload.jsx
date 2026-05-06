@@ -1,14 +1,20 @@
 import { useState, useEffect, useRef } from 'react'
 import { AvatarIllus } from '../components/Illustrations'
-import { IconUpload, IconCamera, IconCheck, IconArrowRight } from '../components/Icons'
-import { savePersonPhoto } from '../utils/personGallery'
+import { IconUpload, IconCamera, IconCheck, IconArrowRight, IconClose } from '../components/Icons'
+import { savePersonPhoto, getPersonPhotos, removePersonPhoto, dataUrlToFile } from '../utils/personGallery'
 
 export const UploadPhoto = ({ go }) => {
   const [stage, setStage] = useState("idle") // idle | uploading | analyzing | done
   const [drag, setDrag] = useState(false)
   const [preview, setPreview] = useState(null)
+  const [gallery, setGallery] = useState([])
+  const [pendingDelete, setPendingDelete] = useState(null)
   const fileInputRef   = useRef(null)
   const cameraInputRef = useRef(null)
+
+  useEffect(() => {
+    setGallery(getPersonPhotos())
+  }, [])
 
   useEffect(() => {
     if (stage === "uploading") {
@@ -26,7 +32,19 @@ export const UploadPhoto = ({ go }) => {
     setPreview(URL.createObjectURL(file))
     setStage("uploading")
     window._uploadedPersonFile = file
-    savePersonPhoto(file) // persist to gallery
+    savePersonPhoto(file).then(() => setGallery(getPersonPhotos()))
+  }
+
+  const handlePickFromGallery = async (item) => {
+    const file = await dataUrlToFile(item.dataUrl, item.name || "mirror-photo.jpg")
+    handleFile(file)
+  }
+
+  const confirmDelete = () => {
+    if (!pendingDelete) return
+    removePersonPhoto(pendingDelete.id)
+    setGallery(getPersonPhotos())
+    setPendingDelete(null)
   }
 
   const start = () => fileInputRef.current?.click()
@@ -104,6 +122,41 @@ export const UploadPhoto = ({ go }) => {
                   </div>
                 ))}
               </div>
+
+              {gallery.length > 0 && (
+                <div className="card" style={{ marginTop: 16, padding: 14 }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                    <div style={{ fontSize: 12, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--fg-3)", fontWeight: 600 }}>
+                      My mirror uploads
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--fg-3)" }}>{gallery.length} saved</div>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
+                    {gallery.map((item) => (
+                      <div key={item.id} style={{ position: "relative", borderRadius: 10, overflow: "hidden", border: "1px solid var(--line)" }}>
+                        <img
+                          src={item.dataUrl}
+                          alt="mirror upload"
+                          style={{ width: "100%", aspectRatio: "3/4", objectFit: "cover", cursor: "pointer" }}
+                          onClick={() => handlePickFromGallery(item)}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPendingDelete(item)}
+                          style={{
+                            position: "absolute", top: 6, right: 6, width: 22, height: 22,
+                            borderRadius: "50%", border: "1px solid var(--line)", background: "var(--surface)",
+                            color: "var(--fg)", display: "grid", placeItems: "center", cursor: "pointer"
+                          }}
+                          title="Delete photo"
+                        >
+                          <IconClose size={12}/>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
 
@@ -173,6 +226,31 @@ export const UploadPhoto = ({ go }) => {
           </div>
         </div>
       </div>
+
+      {pendingDelete && (
+        <div
+          onClick={() => setPendingDelete(null)}
+          style={{
+            position: "fixed", inset: 0, background: "color-mix(in oklab, #000 45%, transparent)",
+            zIndex: 200, display: "grid", placeItems: "center", padding: 20
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="card"
+            style={{ width: "min(420px, 96vw)", padding: 18 }}
+          >
+            <div className="h-3" style={{ marginBottom: 8 }}>Delete uploaded photo?</div>
+            <div style={{ fontSize: 13, color: "var(--fg-2)", marginBottom: 14 }}>
+              This removes the photo from your mirror uploads. You can upload it again later.
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button className="btn btn-ghost" onClick={() => setPendingDelete(null)}>Cancel</button>
+              <button className="btn btn-primary" onClick={confirmDelete}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
