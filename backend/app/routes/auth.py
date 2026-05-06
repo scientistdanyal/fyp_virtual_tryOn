@@ -27,6 +27,8 @@ async def signup(body: UserCreate, db: AsyncSession = Depends(get_db)):
         avatar_url=None,
         measurements=None,
         style_tags=[],
+        privacy_settings={},
+        notification_settings={},
         is_premium=False,
         created_at=now,
         updated_at=now,
@@ -38,6 +40,8 @@ async def signup(body: UserCreate, db: AsyncSession = Depends(get_db)):
     user_out = UserOut(
         id=user_id, name=user.name, email=user.email,
         avatar_url=None, measurements=None, style_tags=[],
+        privacy_settings={},
+        notification_settings={},
         is_premium=False, created_at=now,
     )
     return TokenOut(access_token=token, user=user_out)
@@ -55,6 +59,8 @@ async def login(body: UserLogin, db: AsyncSession = Depends(get_db)):
         avatar_url=user.avatar_url,
         measurements=user.measurements,
         style_tags=user.style_tags or [],
+        privacy_settings=user.privacy_settings or {},
+        notification_settings=user.notification_settings or {},
         is_premium=user.is_premium,
         created_at=user.created_at,
     )

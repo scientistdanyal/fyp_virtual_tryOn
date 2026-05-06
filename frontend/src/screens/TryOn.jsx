@@ -7,11 +7,11 @@ import {
   IconPants, IconDress, IconUpload
 } from '../components/Icons'
 import { tryonApi } from '../api/tryon'
-import { wardrobeApi } from '../api/wardrobe'
+import { tryonImageRelativePath } from '../api/client'
+import { AuthImage } from '../components/AuthImage'
 import { getPersonPhotos, dataUrlToFile } from '../utils/personGallery'
 
 const CAT_TO_API = { Top: "tops", Bottom: "bottoms", Dress: "one-pieces" }
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
 
 const StepCard = ({ n, title, children }) => (
   <div style={{
@@ -118,24 +118,9 @@ export const TryOn = ({ go, seedProduct }) => {
     }
   }
 
-  const saveLook = async () => {
-    const activeSlot = Object.keys(outfit).find(k => outfit[k])
-    const activeProduct = activeSlot ? outfit[activeSlot] : null
-    if (!activeProduct) return
-    try {
-      await wardrobeApi.add({
-        name: activeProduct.name || "Saved look",
-        brand: activeProduct.brand,
-        category: CAT_TO_API[activeSlot],
-        size: activeProduct.size || "M",
-        image_url: resultUrls[0] || activeProduct.image,
-        product_id: activeProduct.id,
-        tags: ["saved-look", "tryon"],
-      })
-      go("wardrobe")
-    } catch (e) {
-      setErrorMsg("Could not save to wardrobe. Please try again.")
-    }
+  const openWardrobe = () => {
+    if (stage !== "ready" || resultUrls.length === 0) return
+    go("wardrobe", { tab: "Looks" })
   }
 
   const cats = [
@@ -155,8 +140,8 @@ export const TryOn = ({ go, seedProduct }) => {
           <button className="btn btn-ghost" onClick={() => go("results", { resultUrls, category: CAT_TO_API[Object.keys(outfit).find(k => outfit[k]) || "Top"], product: garmentProduct, garment: activeGarment })} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
             <IconCompare size={14}/> Compare
           </button>
-          <button className="btn btn-primary" onClick={saveLook} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
-            <IconHanger size={14}/> Save look
+          <button className="btn btn-primary" onClick={openWardrobe} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
+            <IconHanger size={14}/> View wardrobe
           </button>
         </div>
       </div>
@@ -359,9 +344,13 @@ export const TryOn = ({ go, seedProduct }) => {
             {stage === "ready" && (
               <>
                 {resultUrls[0] ? (
-                  <img src={`${BASE_URL}/tryon/image/${resultUrls[0].split("/").pop()}`}
-                    alt="try-on result"
-                    style={{ position: "absolute", inset: 10, borderRadius: 14, width: "calc(100% - 20px)", height: "calc(100% - 20px)", objectFit: "cover" }}/>
+                  <div style={{ position: "absolute", inset: 10, borderRadius: 14, overflow: "hidden", width: "calc(100% - 20px)", height: "calc(100% - 20px)" }}>
+                    <AuthImage
+                      relativePath={tryonImageRelativePath(resultUrls[0])}
+                      alt="try-on result"
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                  </div>
                 ) : (
                   <div style={{ position: "absolute", inset: 10, borderRadius: 14, overflow: "hidden" }}>
                     <AvatarIllus pose="front" garment={activeGarment}/>

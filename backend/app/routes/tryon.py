@@ -7,10 +7,11 @@ from typing import Literal, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
-from app.db_models import TryOnDB
+from app.db_models import ProductDB, TryOnDB, WardrobeItemDB
 from app.deps import get_current_user_id
 from app.models.tryon import TryOnOut
 from app.services import tryon_service
+from app.services.upload_access import user_may_access_upload
 from app.config import settings
 
 router = APIRouter(prefix="/tryon", tags=["tryon"])
@@ -89,6 +90,26 @@ async def run_tryon(
         created_at=now,
     )
     db.add(record)
+
+    prod: ProductDB | None = None
+    if product_id:
+        prod = await db.get(ProductDB, product_id)
+    result_path = result_paths[0] if result_paths else None
+    wname = prod.name if prod else "Try-on look"
+    wardrobe_item = WardrobeItemDB(
+        id=uuid.uuid4().hex,
+        user_id=user_id,
+        added_at=now,
+        name=wname,
+        brand=prod.brand if prod else None,
+        category=category,
+        color=None,
+        size=(prod.sizes[0] if prod and prod.sizes else None),
+        image_url=result_path,
+        product_id=product_id,
+        tags=["try-on", "preview"],
+    )
+    db.add(wardrobe_item)
     await db.commit()
 
     return TryOnOut(
@@ -126,8 +147,14 @@ async def get_history(
 
 
 @router.get("/image/{filename}")
-async def serve_image(filename: str):
-    path = os.path.join(settings.upload_dir, filename)
-    if not os.path.exists(path):
+async def serve_image(
+    filename: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    path = os.path.join(settings.upload_dir, os.path.basename(filename))
+    if not await user_may_access_upload(db, user_id, filename):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed to access this image")
+    if not os.path.isfile(path):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
     return FileResponse(path)

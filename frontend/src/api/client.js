@@ -1,6 +1,26 @@
 // In dev, route API calls through /api proxy to avoid clashing with SPA routes.
 const BASE = import.meta.env.VITE_API_URL || "/api"
 
+/** Use for guarded static URLs (e.g. try-on uploads) so Vite proxy applies in dev. */
+export const API_PUBLIC_PREFIX = import.meta.env.VITE_API_URL || "/api"
+
+export async function fetchAuthedBlobUrl(relativePath) {
+  const token = getToken()
+  const headers = {}
+  if (token) headers["Authorization"] = `Bearer ${token}`
+  const res = await fetch(`${API_PUBLIC_PREFIX}${relativePath}`, { headers })
+  if (!res.ok) throw new Error("Failed to load image")
+  const blob = await res.blob()
+  return URL.createObjectURL(blob)
+}
+
+/** Build `/tryon/image/<filename>` for an API file path from the try-on response. */
+export function tryonImageRelativePath(resultPath) {
+  if (!resultPath) return null
+  const name = resultPath.split("/").pop()
+  return name ? `/tryon/image/${name}` : null
+}
+
 function getToken() {
   return localStorage.getItem("fm_token")
 }

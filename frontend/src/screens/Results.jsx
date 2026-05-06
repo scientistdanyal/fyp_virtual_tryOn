@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react'
 import { AvatarIllus } from '../components/Illustrations'
+import { AuthImage } from '../components/AuthImage'
 import { IconArrowLeft, IconHanger } from '../components/Icons'
+import { tryonImageRelativePath } from '../api/client'
 import { tryonApi } from '../api/tryon'
-import { wardrobeApi } from '../api/wardrobe'
-
-const IMAGE_BASE = import.meta.env.VITE_API_URL || ""
 
 export const Results = ({ go, result }) => {
   const [pos, setPos]       = useState(55)
@@ -25,7 +24,6 @@ export const Results = ({ go, result }) => {
     setPos(Math.max(5, Math.min(95, (x / rect.width) * 100)))
   }
 
-  // Build variations list from real data or fallback to mock
   const realUrls  = result?.resultUrls || history.flatMap(h => h.result_urls)
   const hasReal   = realUrls.length > 0
   const variations = hasReal
@@ -35,33 +33,12 @@ export const Results = ({ go, result }) => {
         url,
         garment: result?.garment || "top_and_pants",
       }))
-    : [
-        { name: "Kyoto Tee + Drift Pant", match: 94, garment: "top_and_pants" },
-        { name: "Archive Knit + Cargo",   match: 88, garment: "top_and_pants" },
-        { name: "Ember Slip Dress",        match: 91, garment: "dress" },
-      ]
+    : []
 
   const current = variations[active] || variations[0]
+  const resultImagePath = current?.url ? tryonImageRelativePath(current.url) : null
 
-  const resultImageUrl = current?.url
-    ? `${IMAGE_BASE}/tryon/image/${current.url.split("/").pop()}`
-    : null
-
-  const saveToWardrobe = async () => {
-    if (!result?.product) return go("wardrobe")
-    try {
-      await wardrobeApi.add({
-        name: result.product.name || current?.name || "Saved try-on",
-        brand: result.product.brand,
-        category: result.category || "tops",
-        size: result.product.size || "M",
-        image_url: current?.url || result.product.image,
-        product_id: result.product.id,
-        tags: ["saved-look", "results"],
-      })
-    } catch (_) {}
-    go("wardrobe")
-  }
+  const goToWardrobe = () => go("wardrobe", { tab: "Looks" })
 
   return (
     <div className="page screen-enter">
@@ -72,7 +49,7 @@ export const Results = ({ go, result }) => {
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           <button className="btn btn-ghost" onClick={() => go("tryon")}><IconArrowLeft size={14}/> Back to try-on</button>
-          <button className="btn btn-primary" onClick={saveToWardrobe}><IconHanger size={14}/> Save to wardrobe</button>
+          <button className="btn btn-primary" onClick={goToWardrobe}><IconHanger size={14}/> View in wardrobe</button>
         </div>
       </div>
 
@@ -86,9 +63,11 @@ export const Results = ({ go, result }) => {
               <AvatarIllus pose="front" accent={false} label="BEFORE"/>
             </div>
             <div className="layer" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
-              {resultImageUrl ? (
-                <img src={resultImageUrl} alt="try-on result"
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}/>
+              {resultImagePath ? (
+                <AuthImage relativePath={resultImagePath} alt="try-on result"
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  fallback={<AvatarIllus pose="front" garment={current?.garment} label="AFTER" showScan={false}/>}
+                />
               ) : (
                 <AvatarIllus pose="front" garment={current?.garment} label="AFTER" showScan={false}/>
               )}
@@ -106,6 +85,11 @@ export const Results = ({ go, result }) => {
             {hasReal ? "Your results" : "Variations"}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {!hasReal && (
+              <div className="card" style={{ padding: 18, fontSize: 14, color: "var(--fg-2)" }}>
+                Run a try-on to see results here. Preview looks are saved to your wardrobe automatically.
+              </div>
+            )}
             {variations.map((v, i) => (
               <div key={i} className="card" onClick={() => setActive(i)} style={{
                 padding: 14, cursor: "pointer", display: "flex", gap: 14,
@@ -113,8 +97,10 @@ export const Results = ({ go, result }) => {
               }}>
                 <div style={{ width: 64, height: 84, borderRadius: 10, overflow: "hidden", border: "1px solid var(--line)", background: "var(--surface-2)" }}>
                   {v.url ? (
-                    <img src={`${IMAGE_BASE}/tryon/image/${v.url.split("/").pop()}`}
-                      alt={v.name} style={{ width: "100%", height: "100%", objectFit: "cover" }}/>
+                    <AuthImage relativePath={tryonImageRelativePath(v.url)} alt={v.name}
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      fallback={<AvatarIllus pose="front" garment={v.garment} accent={false}/>}
+                    />
                   ) : (
                     <AvatarIllus pose="front" garment={v.garment} accent={false}/>
                   )}

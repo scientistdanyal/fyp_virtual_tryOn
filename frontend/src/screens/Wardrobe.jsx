@@ -1,10 +1,20 @@
 import { useState, useEffect } from 'react'
-import { CATALOG, SAVED_LOOKS } from '../data/catalog'
 import { AvatarIllus, GarmentTile } from '../components/Illustrations'
-import { IconHeart, IconSparkle, IconCart, IconClose } from '../components/Icons'
+import { AuthImage } from '../components/AuthImage'
+import { IconSparkle, IconCart, IconClose } from '../components/Icons'
+import { tryonImageRelativePath } from '../api/client'
 import { wardrobeApi } from '../api/wardrobe'
 
 const CATEGORIES = ["tops", "bottoms", "one-pieces", "accessories"]
+
+const isTryonSavedLook = (item) =>
+  (item.tags || []).some((t) => t === "try-on" || t === "preview")
+
+const resolveWardrobeImagePath = (imageUrl) => {
+  if (!imageUrl) return null
+  if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://") || imageUrl.startsWith("data:")) return null
+  return tryonImageRelativePath(imageUrl)
+}
 
 function AddItemModal({ onClose, onSave }) {
   const [form, setForm] = useState({ name: "", brand: "", category: "tops", color: "", size: "", tags: "" })
@@ -51,19 +61,33 @@ function AddItemModal({ onClose, onSave }) {
   )
 }
 
-export const Wardrobe = ({ go }) => {
-  const [tab, setTab]     = useState("Looks")
+export const Wardrobe = ({ go, seed }) => {
+  const [tab, setTab]     = useState(seed?.tab || "Looks")
   const [items, setItems] = useState([])
+  const [lookItems, setLookItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
 
   useEffect(() => {
-    if (tab === "Pieces") {
+    if (seed?.tab) setTab(seed.tab)
+  }, [seed])
+
+  const loadItems = () =>
+    wardrobeApi.get()
+      .then((w) => {
+        const all = w.items || []
+        setItems(all)
+        setLookItems(all.filter(isTryonSavedLook))
+      })
+      .catch(() => {
+        setItems([])
+        setLookItems([])
+      })
+
+  useEffect(() => {
+    if (tab === "Pieces" || tab === "Looks") {
       setLoading(true)
-      wardrobeApi.get()
-        .then(w => setItems(w.items || []))
-        .catch(() => setItems([]))
-        .finally(() => setLoading(false))
+      loadItems().finally(() => setLoading(false))
     }
   }, [tab])
 
@@ -71,6 +95,9 @@ export const Wardrobe = ({ go }) => {
     try {
       const item = await wardrobeApi.add(data)
       setItems(prev => [item, ...prev])
+      if (isTryonSavedLook(item)) {
+        setLookItems((prev) => [item, ...prev])
+      }
       setShowAdd(false)
     } catch {}
   }
@@ -79,6 +106,7 @@ export const Wardrobe = ({ go }) => {
     try {
       await wardrobeApi.remove(id)
       setItems(prev => prev.filter(i => i.id !== id))
+      setLookItems(prev => prev.filter(i => i.id !== id))
     } catch {}
   }
 
@@ -89,7 +117,9 @@ export const Wardrobe = ({ go }) => {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 22 }}>
         <div>
           <div className="h-eyebrow" style={{ marginBottom: 10 }}>
-            — {tab === "Pieces" ? `${items.length} items` : "18 saved · 3 this week"}
+            — {tab === "Pieces" ? `${items.length} items`
+              : tab === "Looks" ? `${lookItems.length} look${lookItems.length === 1 ? "" : "s"} saved`
+              : "Favorites"}
           </div>
           <h1 className="h-1">Your <em style={{ fontStyle: "italic" }}>wardrobe.</em></h1>
         </div>
@@ -108,37 +138,54 @@ export const Wardrobe = ({ go }) => {
       </div>
 
       {tab === "Looks" && (
+        loading ? (
+          <div style={{ textAlign: "center", padding: 60, color: "var(--fg-3)", fontSize: 14 }}>Loading looks…</div>
+        ) : lookItems.length === 0 ? (
+          <div style={{ textAlign: "center", padding: 60 }}>
+            <div style={{ fontSize: 14, color: "var(--fg-3)", marginBottom: 16 }}>No saved try-ons yet. Run a try-on — your preview will appear here automatically.</div>
+            <button className="btn btn-primary" onClick={() => go("tryon")}>Go to try-on</button>
+          </div>
+        ) : (
         <div className="wardrobe-grid">
-          {SAVED_LOOKS.map(l => (
+          {lookItems.map((l) => {
+            const garmentKind = l.category === "one-pieces" ? "dress" : "top_and_pants"
+            const imgPath = resolveWardrobeImagePath(l.image_url)
+            return (
             <div key={l.id} className="card" style={{ overflow: "hidden" }}>
               <div style={{ aspectRatio: "3/4", position: "relative" }}>
-                <AvatarIllus pose="front" garment={l.garments.includes("dress") ? "dress" : "top_and_pants"} accent/>
-                <div className="badge" style={{ position: "absolute", top: 12, left: 12, background: "var(--fg)", color: "var(--bg)", borderColor: "var(--fg)" }}>
-                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--accent-2)" }}/> {l.match}% MATCH
-                </div>
-                <button style={{
+                {imgPath ? (
+                  <AuthImage relativePath={imgPath} alt={l.name}
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    fallback={<AvatarIllus pose="front" garment={garmentKind} accent/>}
+                  />
+                ) : (
+                  <AvatarIllus pose="front" garment={garmentKind} accent/>
+                )}
+                <button type="button" aria-label="Remove" onClick={() => removeItem(l.id)} style={{
                   position: "absolute", top: 12, right: 12, width: 32, height: 32, borderRadius: 999,
                   background: "color-mix(in oklab, var(--surface) 75%, transparent)", backdropFilter: "blur(6px)",
                   border: "1px solid var(--line)", color: "var(--fg)", cursor: "pointer", display: "grid", placeItems: "center"
-                }}><IconHeart size={14}/></button>
+                }}><IconClose size={14}/></button>
               </div>
               <div style={{ padding: "14px 18px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
                   <div style={{ fontFamily: "var(--serif)", fontSize: 20, letterSpacing: "-0.01em" }}>{l.name}</div>
-                  <div className="micro">{l.items} pcs</div>
+                  {l.brand && <div className="micro">{l.brand}</div>}
                 </div>
                 <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                   <button className="btn btn-ghost" style={{ flex: 1, justifyContent: "center", padding: "8px", fontSize: 12 }} onClick={() => go("tryon")}>
-                    <IconSparkle size={12}/> Re-try
+                    <IconSparkle size={12}/> New try-on
                   </button>
                   <button className="btn btn-primary" style={{ flex: 1, justifyContent: "center", padding: "8px", fontSize: 12 }} onClick={() => go("checkout")}>
-                    <IconCart size={12}/> Buy look
+                    <IconCart size={12}/> Shop
                   </button>
                 </div>
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
+        )
       )}
 
       {tab === "Pieces" && (
@@ -154,7 +201,25 @@ export const Wardrobe = ({ go }) => {
             {items.map(item => (
               <div key={item.id} className="card" style={{ position: "relative" }}>
                 <div style={{ aspectRatio: "3/4" }}>
-                  <GarmentTile kind={item.category === "tops" ? "top" : item.category === "bottoms" ? "pants" : "dress"} tone="a"/>
+                  {(() => {
+                    const rel = resolveWardrobeImagePath(item.image_url)
+                    const isHttp = item.image_url && (item.image_url.startsWith("http://") || item.image_url.startsWith("https://"))
+                    if (rel) {
+                      return (
+                        <AuthImage relativePath={rel} alt={item.name}
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                          fallback={<GarmentTile kind={item.category === "tops" ? "top" : item.category === "bottoms" ? "pants" : "dress"} tone="a"/>}
+                        />
+                      )
+                    }
+                    if (isHttp) {
+                      return (
+                        <img src={item.image_url} alt={item.name}
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      )
+                    }
+                    return <GarmentTile kind={item.category === "tops" ? "top" : item.category === "bottoms" ? "pants" : "dress"} tone="a"/>
+                  })()}
                 </div>
                 <button
                   onClick={() => removeItem(item.id)}
@@ -178,21 +243,9 @@ export const Wardrobe = ({ go }) => {
       )}
 
       {tab === "Favorites" && (
-        <div className="catalog-grid">
-          {CATALOG.slice(0, 8).map(p => (
-            <div key={p.id} className="card">
-              <div style={{ aspectRatio: "3/4" }}>
-                <GarmentTile kind={p.kind} tone={p.tone}/>
-              </div>
-              <div style={{ padding: 14 }}>
-                <div className="micro" style={{ marginBottom: 4 }}>{p.brand}</div>
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <div style={{ fontSize: 13 }}>{p.name}</div>
-                  <div style={{ fontFamily: "var(--serif)", fontSize: 15 }}>${p.price}</div>
-                </div>
-              </div>
-            </div>
-          ))}
+        <div style={{ textAlign: "center", padding: 60 }}>
+          <div style={{ fontSize: 14, color: "var(--fg-3)", marginBottom: 16 }}>No favorites yet. Heart pieces from the catalog when that feature is available.</div>
+          <button className="btn btn-ghost" onClick={() => go("catalog")}>Browse catalog</button>
         </div>
       )}
     </div>

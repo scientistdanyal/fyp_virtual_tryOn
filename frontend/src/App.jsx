@@ -149,7 +149,7 @@ function Shell({ onLogout }) {
           <Route path="/upload"   element={<UploadPhoto go={go}/>}/>
           <Route path="/tryon"    element={<TryOn go={go} seedProduct={seed}/>}/>
           <Route path="/results"  element={<Results go={go} result={seed}/>}/>
-          <Route path="/wardrobe" element={<Wardrobe go={go}/>}/>
+          <Route path="/wardrobe" element={<Wardrobe go={go} seed={seed}/>}/>
           <Route path="/profile"  element={<Profile go={go} onLogout={handleLogout} showToast={showToast}/>}/>
           <Route path="/checkout" element={<Checkout go={go} seed={seed}/>}/>
           <Route path="*"         element={<Navigate to="/home" replace/>}/>

@@ -17,6 +17,17 @@ def _mock_run_tryon(*args, **kwargs) -> list[str]:
     return [os.path.join(tempfile.gettempdir(), "fake_result.png")]
 
 
+def _mock_run_tryon_writes_file(tmp_path):
+    """Result file lives in upload_dir so serve_image can read it."""
+
+    def _inner(*args, **kwargs) -> list[str]:
+        path = tmp_path / "result.png"
+        Image.new("RGB", (4, 4), color=(200, 100, 50)).save(path)
+        return [str(path)]
+
+    return _inner
+
+
 @pytest.mark.asyncio
 async def test_tryon_success(auth_client, tmp_path):
     img_bytes = _make_image_bytes()
@@ -118,3 +129,43 @@ async def test_health(client):
     res = await client.get("/health")
     assert res.status_code == 200
     assert res.json() == {"status": "ok"}
+
+
+@pytest.mark.asyncio
+async def test_tryon_image_requires_auth(auth_client, tmp_path):
+    img_bytes = _make_image_bytes()
+    with patch("app.routes.tryon.tryon_service.run_tryon", side_effect=_mock_run_tryon_writes_file(tmp_path)), \
+         patch("app.routes.tryon.tryon_service.image_from_bytes", side_effect=lambda b: Image.new("RGB", (100, 100))), \
+         patch("app.routes.tryon.settings") as mock_settings:
+        mock_settings.upload_dir = str(tmp_path)
+        await auth_client.post(
+            "/tryon/",
+            files={
+                "person_image": ("person.png", img_bytes, "image/png"),
+                "garment_image": ("garment.png", img_bytes, "image/png"),
+            },
+            data={"category": "tops"},
+        )
+        auth_client.headers.pop("Authorization", None)
+        res = await auth_client.get("/tryon/image/result.png")
+        assert res.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_tryon_image_ok_for_owner(auth_client, tmp_path):
+    img_bytes = _make_image_bytes()
+    with patch("app.routes.tryon.tryon_service.run_tryon", side_effect=_mock_run_tryon_writes_file(tmp_path)), \
+         patch("app.routes.tryon.tryon_service.image_from_bytes", side_effect=lambda b: Image.new("RGB", (100, 100))), \
+         patch("app.routes.tryon.settings") as mock_settings:
+        mock_settings.upload_dir = str(tmp_path)
+        await auth_client.post(
+            "/tryon/",
+            files={
+                "person_image": ("person.png", img_bytes, "image/png"),
+                "garment_image": ("garment.png", img_bytes, "image/png"),
+            },
+            data={"category": "tops"},
+        )
+        res = await auth_client.get("/tryon/image/result.png")
+        assert res.status_code == 200
+        assert res.content[:8] == b"\x89PNG\r\n\x1a\n"

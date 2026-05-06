@@ -18,6 +18,8 @@ def _doc_to_out(doc: UserDB) -> UserOut:
         avatar_url=doc.avatar_url,
         measurements=doc.measurements,
         style_tags=doc.style_tags or [],
+        privacy_settings=doc.privacy_settings or {},
+        notification_settings=doc.notification_settings or {},
         is_premium=doc.is_premium,
         created_at=doc.created_at,
     )

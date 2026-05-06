@@ -28,6 +28,8 @@ class UserUpdate(BaseModel):
     avatar_url: Optional[str] = None
     measurements: Optional[BodyMeasurements] = None
     style_tags: Optional[list[str]] = None
+    privacy_settings: Optional[dict[str, bool]] = None
+    notification_settings: Optional[dict[str, bool]] = None
 
 
 class UserOut(BaseModel):
@@ -36,7 +38,9 @@ class UserOut(BaseModel):
     email: str
     avatar_url: Optional[str] = None
     measurements: Optional[BodyMeasurements] = None
-    style_tags: list[str] = []
+    style_tags: list[str] = Field(default_factory=list)
+    privacy_settings: dict[str, bool] = Field(default_factory=dict)
+    notification_settings: dict[str, bool] = Field(default_factory=dict)
     is_premium: bool = False
     created_at: datetime
 
@@ -48,7 +52,9 @@ class UserInDB(BaseModel):
     password_hash: str
     avatar_url: Optional[str] = None
     measurements: Optional[BodyMeasurements] = None
-    style_tags: list[str] = []
+    style_tags: list[str] = Field(default_factory=list)
+    privacy_settings: dict[str, bool] = Field(default_factory=dict)
+    notification_settings: dict[str, bool] = Field(default_factory=dict)
     is_premium: bool = False
     created_at: datetime
     updated_at: datetime
