@@ -1,7 +1,22 @@
-const KEY = "fm_person_gallery"
+const KEY_PREFIX = "fm_person_gallery"
+
+function getCurrentUserScope() {
+  try {
+    const raw = localStorage.getItem("fm_user")
+    if (!raw) return "anonymous"
+    const user = JSON.parse(raw)
+    return user?.id || user?.email || "anonymous"
+  } catch {
+    return "anonymous"
+  }
+}
+
+function scopedKey() {
+  return `${KEY_PREFIX}:${getCurrentUserScope()}`
+}
 
 export function getPersonPhotos() {
-  try { return JSON.parse(localStorage.getItem(KEY) || "[]") } catch { return [] }
+  try { return JSON.parse(localStorage.getItem(scopedKey()) || "[]") } catch { return [] }
 }
 
 export async function savePersonPhoto(file) {
@@ -10,13 +25,13 @@ export async function savePersonPhoto(file) {
   const entry = { id: Date.now().toString(), dataUrl, name: file.name, date: new Date().toISOString() }
   // keep max 10 photos
   const updated = [entry, ...photos].slice(0, 10)
-  localStorage.setItem(KEY, JSON.stringify(updated))
+  localStorage.setItem(scopedKey(), JSON.stringify(updated))
   return entry
 }
 
 export function removePersonPhoto(id) {
   const updated = getPersonPhotos().filter(p => p.id !== id)
-  localStorage.setItem(KEY, JSON.stringify(updated))
+  localStorage.setItem(scopedKey(), JSON.stringify(updated))
 }
 
 function fileToDataUrl(file) {

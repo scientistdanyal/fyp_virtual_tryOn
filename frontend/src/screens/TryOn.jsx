@@ -46,16 +46,18 @@ export const TryOn = ({ go, seedProduct }) => {
   const [errorMsg, setErrorMsg]     = useState(null)
   const [gallery, setGallery]       = useState([])
   const photoInputRef = useRef()
+  const lastSeededProductIdRef = useRef(null)
 
   useEffect(() => { setGallery(getPersonPhotos()) }, [])
 
   useEffect(() => {
-    if (seedProduct) {
+    if (seedProduct?.id && seedProduct.id !== lastSeededProductIdRef.current) {
       const slot = seedProduct.cat === "Tops" ? "Top"
         : seedProduct.cat === "Bottoms" ? "Bottom"
         : "Dress"
       setOutfit(o => ({ ...o, [slot]: seedProduct }))
-      setCat(slot)
+      // Keep category user-controlled; do not force-switch the active tab.
+      lastSeededProductIdRef.current = seedProduct.id
     }
   }, [seedProduct])
 
@@ -67,7 +69,8 @@ export const TryOn = ({ go, seedProduct }) => {
     setResultUrls([])
   }
 
-  const garmentProduct = outfit[cat]
+  const firstSelectedProduct = outfit.Top || outfit.Bottom || outfit.Dress || null
+  const garmentProduct = outfit[cat] || firstSelectedProduct
   const activeGarment  = outfit.Dress ? "dress"
     : (outfit.Top && outfit.Bottom) ? "top_and_pants"
     : outfit.Top ? "shirt"
@@ -78,9 +81,8 @@ export const TryOn = ({ go, seedProduct }) => {
 
   const runInference = async () => {
     if (!canRun) return
-    const activeSlot   = Object.keys(outfit).find(k => outfit[k])
-    const activeProduct = outfit[activeSlot]
-    const apiCategory  = CAT_TO_API[activeSlot]
+    const activeProduct = garmentProduct
+    const apiCategory  = CAT_TO_API[cat]
 
     // Garment image: fetch from a placeholder or use the product's first image
     // For demo, we create a 1x1 placeholder file when no real garment image exists
@@ -137,7 +139,7 @@ export const TryOn = ({ go, seedProduct }) => {
           <h1 className="h-1">Try it on.</h1>
         </div>
         <div style={{ display: "flex", gap: 10 }}>
-          <button className="btn btn-ghost" onClick={() => go("results", { resultUrls, category: CAT_TO_API[Object.keys(outfit).find(k => outfit[k]) || "Top"], product: garmentProduct, garment: activeGarment })} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
+          <button className="btn btn-ghost" onClick={() => go("results", { resultUrls, category: CAT_TO_API[cat], product: garmentProduct, garment: activeGarment })} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
             <IconCompare size={14}/> Compare
           </button>
           <button className="btn btn-primary" onClick={openWardrobe} disabled={stage !== "ready"} style={{ opacity: stage === "ready" ? 1 : 0.5 }}>
@@ -360,7 +362,7 @@ export const TryOn = ({ go, seedProduct }) => {
                   <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#fff" }}/> 94% MATCH
                 </div>
                 <div style={{ position: "absolute", bottom: 14, left: 14, right: 14, zIndex: 3, display: "flex", gap: 8 }}>
-                  <button className="btn" style={{ flex: 1, justifyContent: "center", background: "var(--surface)", border: "1px solid var(--line)", fontSize: 12, padding: "10px" }} onClick={() => go("results", { resultUrls, category: CAT_TO_API[Object.keys(outfit).find(k => outfit[k]) || "Top"], product: garmentProduct, garment: activeGarment })}>
+                  <button className="btn" style={{ flex: 1, justifyContent: "center", background: "var(--surface)", border: "1px solid var(--line)", fontSize: 12, padding: "10px" }} onClick={() => go("results", { resultUrls, category: CAT_TO_API[cat], product: garmentProduct, garment: activeGarment })}>
                     <IconCompare size={12}/> Compare
                   </button>
                   <button className="btn" style={{ flex: 1, justifyContent: "center", background: "var(--accent-deep)", color: "#fff", fontSize: 12, padding: "10px" }} onClick={() => go("checkout", garmentProduct)}>

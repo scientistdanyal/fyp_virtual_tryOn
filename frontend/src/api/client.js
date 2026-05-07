@@ -25,6 +25,12 @@ function getToken() {
   return localStorage.getItem("fm_token")
 }
 
+function clearSession() {
+  localStorage.removeItem("fm_token")
+  localStorage.removeItem("fm_user")
+  window.dispatchEvent(new Event("fm_session_expired"))
+}
+
 async function request(path, { method = "GET", body, form } = {}) {
   const headers = {}
   const token = getToken()
@@ -41,8 +47,16 @@ async function request(path, { method = "GET", body, form } = {}) {
   const res = await fetch(`${BASE}${path}`, { method, headers, body: fetchBody })
 
   if (res.status === 204) return null
-  const data = await res.json()
-  if (!res.ok) throw Object.assign(new Error(data?.detail || "Request failed"), { status: res.status, data })
+  let data = null
+  try {
+    data = await res.json()
+  } catch {
+    data = null
+  }
+  if (!res.ok) {
+    if (res.status === 401) clearSession()
+    throw Object.assign(new Error(data?.detail || "Request failed"), { status: res.status, data })
+  }
   return data
 }
 

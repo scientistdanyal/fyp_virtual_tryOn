@@ -15,6 +15,7 @@ import { Results } from './screens/Results'
 import { Wardrobe } from './screens/Wardrobe'
 import { Profile } from './screens/Profile'
 import { Checkout } from './screens/Checkout'
+import { userApi } from './api/user'
 
 const SCREEN_LABELS = {
   home: "Home", catalog: "Discover", product: "Product",
@@ -162,8 +163,55 @@ function Shell({ onLogout }) {
 }
 
 export default function App() {
-  const [authed, setAuthed]     = useState(() => !!localStorage.getItem("fm_token"))
+  const [authed, setAuthed]     = useState(false)
+  const [booting, setBooting]   = useState(true)
   const [authMode, setAuthMode] = useState("splash")
+
+  useEffect(() => {
+    let active = true
+
+    const bootstrapSession = async () => {
+      const token = localStorage.getItem("fm_token")
+      if (!token) {
+        if (!active) return
+        setAuthed(false)
+        setBooting(false)
+        return
+      }
+
+      try {
+        const me = await userApi.me()
+        if (!active) return
+        localStorage.setItem("fm_user", JSON.stringify(me))
+        window.dispatchEvent(new Event("fm_user_updated"))
+        setAuthed(true)
+      } catch {
+        if (!active) return
+        localStorage.removeItem("fm_token")
+        localStorage.removeItem("fm_user")
+        setAuthed(false)
+        setAuthMode("login")
+      } finally {
+        if (active) setBooting(false)
+      }
+    }
+
+    const onSessionExpired = () => {
+      localStorage.removeItem("fm_token")
+      localStorage.removeItem("fm_user")
+      setAuthed(false)
+      setAuthMode("login")
+      setBooting(false)
+    }
+
+    window.addEventListener("fm_session_expired", onSessionExpired)
+    bootstrapSession()
+
+    return () => {
+      active = false
+      window.removeEventListener("fm_session_expired", onSessionExpired)
+    }
+  }, [])
 
   const handleDone = (dest) => {
     setAuthed(true)
@@ -173,8 +221,10 @@ export default function App() {
 
   const handleLogout = () => {
     setAuthed(false)
-    setAuthMode("splash")
+    setAuthMode("login")
   }
+
+  if (booting) return null
 
   if (!authed) {
     if (authMode === "splash")  return <Splash onNext={m => setAuthMode(m)}/>
