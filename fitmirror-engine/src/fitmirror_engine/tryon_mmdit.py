@@ -1,9 +1,4 @@
-"""
-TryOn Model.
 
-Contains components adapted from FLUX.1 by Black Forest Labs (Apache-2.0):
-https://github.com/black-forest-labs/flux
-"""
 
 import math
 from dataclasses import dataclass

@@ -4,7 +4,7 @@ import os
 from sqlalchemy import cast, or_, select, String
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db_models import TryOnDB, WardrobeItemDB
+from app.db_models import TryOnDB, UserGarmentPhotoDB, WardrobeItemDB
 
 
 def _safe_filename(filename: str) -> str | None:
@@ -44,6 +44,17 @@ async def user_may_access_upload(
             WardrobeItemDB.user_id == user_id,
             WardrobeItemDB.image_url.isnot(None),
             WardrobeItemDB.image_url.like(pattern),
+        )
+        .limit(1)
+    )
+    if row is not None:
+        return True
+
+    row = await db.scalar(
+        select(UserGarmentPhotoDB.id)
+        .where(
+            UserGarmentPhotoDB.user_id == user_id,
+            UserGarmentPhotoDB.image_url.like(pattern),
         )
         .limit(1)
     )

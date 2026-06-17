@@ -62,6 +62,17 @@ class WardrobeItemDB(Base):
     added_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
 
 
+class UserGarmentPhotoDB(Base):
+    __tablename__ = "user_garment_photos"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    image_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
 class TryOnDB(Base):
     __tablename__ = "tryons"
 

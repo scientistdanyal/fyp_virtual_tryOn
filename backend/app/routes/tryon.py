@@ -7,8 +7,9 @@ from typing import Literal, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
-from app.db_models import ProductDB, TryOnDB, WardrobeItemDB
+from app.db_models import ProductDB, TryOnDB, UserGarmentPhotoDB, WardrobeItemDB
 from app.deps import get_current_user_id
+from app.models.garment_photo import GarmentPhotoOut
 from app.models.tryon import TryOnOut
 from app.services import tryon_service
 from app.services.upload_access import user_may_access_upload
@@ -27,7 +28,7 @@ def _safe_int(value, default: int) -> int:
 @router.post("/", response_model=TryOnOut, status_code=status.HTTP_201_CREATED)
 async def run_tryon(
     person_image: UploadFile = File(..., description="Full-body photo of the person (JPG/PNG/WebP)"),
-    garment_image: UploadFile = File(..., description="Garment photo (JPG/PNG/WebP)"),
+    garment_image: UploadFile | None = File(None, description="Garment photo (JPG/PNG/WebP)"),
     category: Literal["tops", "bottoms", "one-pieces"] = Form(...),
     garment_photo_type: Literal["model", "flat-lay"] = Form("flat-lay"),
     num_samples: int = Form(1),
@@ -35,24 +36,49 @@ async def run_tryon(
     guidance_scale: float = Form(1.5),
     seed: int = Form(42),
     product_id: Optional[str] = Form(None),
+    garment_photo_id: Optional[str] = Form(None),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     person_bytes = await person_image.read()
-    garment_bytes = await garment_image.read()
 
     try:
         person_pil = tryon_service.image_from_bytes(person_bytes)
-        garment_pil = tryon_service.image_from_bytes(garment_bytes)
     except Exception:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid image file")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid person image file")
 
-    # Save input images
     os.makedirs(settings.upload_dir, exist_ok=True)
     person_path = os.path.join(settings.upload_dir, f"{uuid.uuid4().hex}_person.png")
-    garment_path = os.path.join(settings.upload_dir, f"{uuid.uuid4().hex}_garment.png")
     person_pil.save(person_path)
-    garment_pil.save(garment_path)
+
+    garment_pil = None
+    garment_path: str | None = None
+    if garment_image is not None:
+        garment_bytes = await garment_image.read()
+        try:
+            garment_pil = tryon_service.image_from_bytes(garment_bytes)
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid garment image file")
+        garment_path = os.path.join(settings.upload_dir, f"{uuid.uuid4().hex}_garment.png")
+        garment_pil.save(garment_path)
+    elif garment_photo_id:
+        saved = await db.get(UserGarmentPhotoDB, garment_photo_id)
+        if not saved or saved.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed to use this garment photo")
+        reuse_path = saved.image_url
+        if not os.path.isfile(reuse_path):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved garment photo not found")
+        try:
+            with open(reuse_path, "rb") as fp:
+                garment_pil = tryon_service.image_from_bytes(fp.read())
+        except Exception:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Saved garment photo is invalid")
+        garment_path = reuse_path
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Either garment_image or garment_photo_id is required",
+        )
 
     # CPU-safe inference profile to avoid extremely long request times.
     runtime_device = tryon_service.get_runtime_device()
@@ -158,3 +184,82 @@ async def serve_image(
     if not os.path.isfile(path):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
     return FileResponse(path)
+
+
+def _garment_photo_out(doc: UserGarmentPhotoDB) -> GarmentPhotoOut:
+    return GarmentPhotoOut(
+        id=doc.id,
+        user_id=doc.user_id,
+        image_url=doc.image_url,
+        category=doc.category,
+        name=doc.name,
+        created_at=doc.created_at,
+    )
+
+
+@router.get("/garment-photos", response_model=list[GarmentPhotoOut])
+async def list_garment_photos(
+    category: Optional[Literal["tops", "bottoms", "one-pieces"]] = None,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(UserGarmentPhotoDB).where(UserGarmentPhotoDB.user_id == user_id)
+    if category:
+        stmt = stmt.where(UserGarmentPhotoDB.category == category)
+    stmt = stmt.order_by(UserGarmentPhotoDB.created_at.desc())
+    docs = (await db.scalars(stmt)).all()
+    return [_garment_photo_out(doc) for doc in docs]
+
+
+@router.post("/garment-photos", response_model=GarmentPhotoOut, status_code=status.HTTP_201_CREATED)
+async def upload_garment_photo(
+    image: UploadFile = File(..., description="Garment photo (JPG/PNG/WebP)"),
+    category: Optional[Literal["tops", "bottoms", "one-pieces"]] = Form(None),
+    name: Optional[str] = Form(None),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    image_bytes = await image.read()
+    try:
+        garment_pil = tryon_service.image_from_bytes(image_bytes)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid garment image file")
+
+    os.makedirs(settings.upload_dir, exist_ok=True)
+    image_path = os.path.join(settings.upload_dir, f"{uuid.uuid4().hex}_garment_saved.png")
+    garment_pil.save(image_path)
+
+    now = datetime.now(timezone.utc)
+    record = UserGarmentPhotoDB(
+        id=uuid.uuid4().hex,
+        user_id=user_id,
+        image_url=image_path,
+        category=category,
+        name=name or image.filename,
+        created_at=now,
+    )
+    db.add(record)
+    await db.commit()
+    await db.refresh(record)
+    return _garment_photo_out(record)
+
+
+@router.delete("/garment-photos/{photo_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_garment_photo(
+    photo_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    record = await db.get(UserGarmentPhotoDB, photo_id)
+    if not record or record.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Garment photo not found")
+
+    image_path = record.image_url
+    await db.delete(record)
+    await db.commit()
+
+    if image_path and os.path.isfile(image_path):
+        try:
+            os.remove(image_path)
+        except OSError:
+            pass

@@ -45,10 +45,23 @@ export const TryOn = ({ go, seedProduct }) => {
   const [resultUrls, setResultUrls] = useState([])
   const [errorMsg, setErrorMsg]     = useState(null)
   const [gallery, setGallery]       = useState([])
+  const [savedGarments, setSavedGarments] = useState([])
+  const [garmentSelection, setGarmentSelection] = useState({ Top: null, Bottom: null, Dress: null })
+  const [pendingDeleteGarment, setPendingDeleteGarment] = useState(null)
+  const [garmentUploading, setGarmentUploading] = useState(false)
   const photoInputRef = useRef()
+  const garmentInputRef = useRef()
   const lastSeededProductIdRef = useRef(null)
 
   useEffect(() => { setGallery(getPersonPhotos()) }, [])
+
+  const loadSavedGarments = () => {
+    tryonApi.listGarmentPhotos()
+      .then(setSavedGarments)
+      .catch(() => setSavedGarments([]))
+  }
+
+  useEffect(() => { loadSavedGarments() }, [])
 
   useEffect(() => {
     if (seedProduct?.id && seedProduct.id !== lastSeededProductIdRef.current) {
@@ -69,37 +82,98 @@ export const TryOn = ({ go, seedProduct }) => {
     setResultUrls([])
   }
 
-  const firstSelectedProduct = outfit.Top || outfit.Bottom || outfit.Dress || null
-  const garmentProduct = outfit[cat] || firstSelectedProduct
-  const activeGarment  = outfit.Dress ? "dress"
-    : (outfit.Top && outfit.Bottom) ? "top_and_pants"
-    : outfit.Top ? "shirt"
-    : outfit.Bottom ? "pants"
-    : null
+  const handleGarmentUpload = async (file) => {
+    if (!file || !file.type.startsWith("image/")) return
+    setGarmentUploading(true)
+    try {
+      const photo = await tryonApi.uploadGarmentPhoto({
+        file,
+        category: CAT_TO_API[cat],
+        name: file.name,
+      })
+      setSavedGarments(prev => [photo, ...prev])
+      setGarmentSelection(s => ({ ...s, [cat]: { source: "saved", photo } }))
+      setOutfit(o => ({ ...o, [cat]: null }))
+      setStage("idle")
+      setResultUrls([])
+    } catch (e) {
+      setErrorMsg(e.message || "Failed to save garment photo.")
+      setStage("error")
+    } finally {
+      setGarmentUploading(false)
+    }
+  }
 
-  const canRun = photoFile && Object.values(outfit).some(Boolean)
+  const selectSavedGarment = (photo) => {
+    setGarmentSelection(s => ({ ...s, [cat]: { source: "saved", photo } }))
+    setOutfit(o => ({ ...o, [cat]: null }))
+    setStage("idle")
+    setResultUrls([])
+  }
+
+  const clearGarmentForCat = (slot = cat) => {
+    setGarmentSelection(s => ({ ...s, [slot]: null }))
+    setOutfit(o => ({ ...o, [slot]: null }))
+    setStage("idle")
+    setResultUrls([])
+  }
+
+  const confirmDeleteGarment = async () => {
+    if (!pendingDeleteGarment) return
+    try {
+      await tryonApi.deleteGarmentPhoto(pendingDeleteGarment.id)
+      setSavedGarments(prev => prev.filter(p => p.id !== pendingDeleteGarment.id))
+      setGarmentSelection(s => {
+        const next = { ...s }
+        for (const slot of ["Top", "Bottom", "Dress"]) {
+          if (next[slot]?.photo?.id === pendingDeleteGarment.id) next[slot] = null
+        }
+        return next
+      })
+    } catch (e) {
+      setErrorMsg(e.message || "Failed to delete garment photo.")
+      setStage("error")
+    } finally {
+      setPendingDeleteGarment(null)
+    }
+  }
+
+  const selectCatalogProduct = (product) => {
+    setOutfit(o => ({ ...o, [cat]: product }))
+    setGarmentSelection(s => ({ ...s, [cat]: null }))
+    setPicker(false)
+    setStage("idle")
+    setResultUrls([])
+  }
+
+  const selectedGarment = garmentSelection[cat]
+  const catalogGarment = outfit[cat]
+  const garmentProduct = catalogGarment
+  const hasGarmentForCat = !!(selectedGarment || catalogGarment)
+  const garmentsForCat = savedGarments.filter(g => !g.category || g.category === CAT_TO_API[cat])
+  const activeGarment = cat === "Dress" ? "dress" : cat === "Bottom" ? "pants" : "shirt"
+
+  const canRun = photoFile && hasGarmentForCat
 
   const runInference = async () => {
     if (!canRun) return
     const activeProduct = garmentProduct
     const apiCategory  = CAT_TO_API[cat]
 
-    // Garment image: fetch from a placeholder or use the product's first image
-    // For demo, we create a 1x1 placeholder file when no real garment image exists
     let garmentFile
-    const garmentImageSrc = activeProduct?._raw?.images?.[0] || activeProduct?.image
-    if (garmentImageSrc) {
-      const blob = await fetch(garmentImageSrc).then(r => r.blob())
-      garmentFile = new File([blob], "garment.jpg", { type: blob.type })
+    let garmentPhotoId
+    if (selectedGarment?.source === "saved") {
+      garmentPhotoId = selectedGarment.photo.id
     } else {
-      // Create a minimal 1×1 white PNG as placeholder
-      const canvas = document.createElement("canvas")
-      canvas.width = canvas.height = 1
-      const ctx = canvas.getContext("2d")
-      ctx.fillStyle = "#fff"
-      ctx.fillRect(0, 0, 1, 1)
-      const blob = await new Promise(res => canvas.toBlob(res, "image/png"))
-      garmentFile = new File([blob], "garment.png", { type: "image/png" })
+      const garmentImageSrc = activeProduct?._raw?.images?.[0] || activeProduct?.image
+      if (garmentImageSrc) {
+        const blob = await fetch(garmentImageSrc).then(r => r.blob())
+        garmentFile = new File([blob], "garment.jpg", { type: blob.type })
+      } else {
+        setErrorMsg("Please upload or select a garment image.")
+        setStage("error")
+        return
+      }
     }
 
     setStage("scanning")
@@ -109,6 +183,7 @@ export const TryOn = ({ go, seedProduct }) => {
       const result = await tryonApi.run({
         personFile: photoFile,
         garmentFile,
+        garmentPhotoId,
         category: apiCategory,
         productId: activeProduct?.id,
       })
@@ -161,7 +236,7 @@ export const TryOn = ({ go, seedProduct }) => {
                 cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 6,
                 fontSize: 13, fontWeight: 600, position: "relative"
               }}>
-                {outfit[c.k] && (
+                {(outfit[c.k] || garmentSelection[c.k]) && (
                   <span style={{
                     position: "absolute", top: 6, right: 6, width: 14, height: 14,
                     borderRadius: "50%", background: "var(--ok)", color: "#fff",
@@ -174,25 +249,97 @@ export const TryOn = ({ go, seedProduct }) => {
             ))}
           </div>
 
-          <div onClick={() => setPicker(true)} style={{
+          {garmentsForCat.length > 0 && !hasGarmentForCat && (
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: 1, color: "var(--fg-3)", textTransform: "uppercase", marginBottom: 8 }}>
+                Your saved garments
+              </div>
+              <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4 }}>
+                {garmentsForCat.map(g => (
+                  <div key={g.id} style={{ position: "relative", flexShrink: 0 }}>
+                    <div onClick={() => selectSavedGarment(g)} style={{
+                      width: 68, height: 90, borderRadius: 10, overflow: "hidden", cursor: "pointer",
+                      border: selectedGarment?.photo?.id === g.id ? "2px solid var(--accent-deep)" : "2px solid var(--accent-soft-2)",
+                    }}>
+                      <AuthImage relativePath={tryonImageRelativePath(g.image_url)} alt="saved garment" style={{ width: "100%", height: "100%", objectFit: "cover" }}/>
+                    </div>
+                    <button type="button" onClick={() => setPendingDeleteGarment(g)} style={{
+                      position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: "50%",
+                      border: "1px solid var(--line)", background: "var(--surface)", color: "var(--fg)",
+                      display: "grid", placeItems: "center", cursor: "pointer"
+                    }} title="Delete garment">
+                      <IconClose size={10}/>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <input
+            ref={garmentInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: "none" }}
+            onChange={e => {
+              handleGarmentUpload(e.target.files?.[0])
+              e.target.value = ""
+            }}
+          />
+
+          <div
+            onClick={() => {
+              if (!hasGarmentForCat && !garmentUploading) garmentInputRef.current?.click()
+            }}
+            style={{
             flex: 1, minHeight: 340, display: "flex", flexDirection: "column",
-            alignItems: "center", justifyContent: "center", cursor: "pointer",
+            alignItems: "center", justifyContent: "center",
             border: "2px dashed var(--accent-soft-2)", borderRadius: 18,
-            background: garmentProduct ? "var(--accent-tint)" : "transparent",
-            position: "relative", overflow: "hidden", transition: "background 0.2s"
+            background: hasGarmentForCat ? "var(--accent-tint)" : "transparent",
+            position: "relative", overflow: "hidden", transition: "background 0.2s",
+            cursor: hasGarmentForCat ? "default" : "pointer"
           }}>
-            {garmentProduct ? (
+            {hasGarmentForCat ? (
               <>
-                <div style={{ flex: 1, width: "100%", borderRadius: 14, overflow: "hidden", background: "#f5f5f5", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  {garmentProduct.image
-                    ? <img src={garmentProduct.image} alt={garmentProduct.name} style={{ width: "100%", height: "100%", objectFit: "contain" }}/>
-                    : <GarmentTile kind={garmentProduct.kind} tone={garmentProduct.tone}/>
-                  }
+                <div
+                  onClick={() => {
+                    if (selectedGarment) garmentInputRef.current?.click()
+                    else setPicker(true)
+                  }}
+                  style={{ flex: 1, width: "100%", borderRadius: 14, overflow: "hidden", background: "#f5f5f5", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                >
+                  {selectedGarment ? (
+                    <AuthImage
+                      relativePath={tryonImageRelativePath(selectedGarment.photo.image_url)}
+                      alt="saved garment"
+                      style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                    />
+                  ) : garmentProduct?.image ? (
+                    <img src={garmentProduct.image} alt={garmentProduct.name} style={{ width: "100%", height: "100%", objectFit: "contain" }}/>
+                  ) : (
+                    <GarmentTile kind={garmentProduct.kind} tone={garmentProduct.tone}/>
+                  )}
                 </div>
                 <div style={{ marginTop: 14, textAlign: "center" }}>
-                  <div style={{ fontSize: 15, fontWeight: 500, color: "var(--accent-deep)" }}>{garmentProduct.name}</div>
+                  <div style={{ fontSize: 15, fontWeight: 500, color: "var(--accent-deep)" }}>
+                    {selectedGarment ? (selectedGarment.photo.name || "Your upload") : garmentProduct?.name}
+                  </div>
                   <div style={{ fontSize: 12, color: "var(--fg-2)", marginTop: 2 }}>Tap to change</div>
+                  <button
+                    type="button"
+                    className="micro"
+                    style={{ marginTop: 8, background: "none", border: "none", color: "var(--fg-3)", textDecoration: "underline", cursor: "pointer" }}
+                    onClick={(e) => { e.stopPropagation(); setPicker(true) }}
+                  >
+                    or browse catalog
+                  </button>
                 </div>
+                <button type="button" onClick={(e) => { e.stopPropagation(); clearGarmentForCat() }} style={{
+                  position: "absolute", top: 14, right: 14, zIndex: 3,
+                  width: 30, height: 30, borderRadius: "50%",
+                  background: "var(--surface)", border: "1px solid var(--line)",
+                  display: "grid", placeItems: "center", cursor: "pointer", color: "var(--fg)"
+                }}><IconClose size={14}/></button>
               </>
             ) : (
               <>
@@ -205,8 +352,16 @@ export const TryOn = ({ go, seedProduct }) => {
                   <IconPlus size={28} sw={2.5}/>
                 </div>
                 <div style={{ fontSize: 18, color: "var(--fg-2)", textAlign: "center", lineHeight: 1.4, fontFamily: "var(--serif)" }}>
-                  Click to upload<br/>{cat.toLowerCase()} image
+                  {garmentUploading ? "Saving garment…" : <>Click to upload<br/>{cat.toLowerCase()} image</>}
                 </div>
+                <button
+                  type="button"
+                  className="micro"
+                  style={{ marginTop: 14, background: "none", border: "none", color: "var(--fg-3)", textDecoration: "underline", cursor: "pointer" }}
+                  onClick={(e) => { e.stopPropagation(); setPicker(true) }}
+                >
+                  or browse catalog
+                </button>
               </>
             )}
           </div>
@@ -399,7 +554,7 @@ export const TryOn = ({ go, seedProduct }) => {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14 }}>
               {CATALOG.filter(p => p.cat === cats.find(c => c.k === cat)?.filter).map(p => (
                 <div key={p.id} className="card" style={{ cursor: "pointer" }}
-                  onClick={() => { setOutfit(o => ({ ...o, [cat]: p })); setPicker(false) }}>
+                  onClick={() => selectCatalogProduct(p)}>
                   <div style={{ aspectRatio: "3/4", background: "#f5f5f5", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
                     {p.image
                       ? <img src={p.image} alt={p.name} style={{ width: "100%", height: "100%", objectFit: "contain" }}/>
@@ -415,6 +570,27 @@ export const TryOn = ({ go, seedProduct }) => {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingDeleteGarment && (
+        <div
+          onClick={() => setPendingDeleteGarment(null)}
+          style={{
+            position: "fixed", inset: 0, background: "color-mix(in oklab, #000 45%, transparent)",
+            zIndex: 200, display: "grid", placeItems: "center", padding: 20
+          }}
+        >
+          <div onClick={(e) => e.stopPropagation()} className="card" style={{ width: "min(420px, 96vw)", padding: 18 }}>
+            <div className="h-3" style={{ marginBottom: 8 }}>Delete saved garment?</div>
+            <div style={{ fontSize: 13, color: "var(--fg-2)", marginBottom: 14 }}>
+              This removes the garment from your account. You can upload it again later.
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button className="btn btn-ghost" onClick={() => setPendingDeleteGarment(null)}>Cancel</button>
+              <button className="btn btn-primary" onClick={confirmDeleteGarment}>Delete</button>
             </div>
           </div>
         </div>
